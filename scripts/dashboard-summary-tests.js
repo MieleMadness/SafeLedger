@@ -23,7 +23,8 @@ const result = dashboard.summarize([
 ], {
   now,
   backupHealth: {
-    verified: { state: 'current', ageDays: 10, reminderDays: 30 },
+    backup: { state: 'current' },
+    verified: { state: 'current', mode: 'backup-password', ageDays: 10, reminderDays: 30 },
     verifiedBackupCreatedAt: current,
     backupPath: 'DO-NOT-RETURN'
   }

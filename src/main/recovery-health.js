@@ -1,5 +1,7 @@
 'use strict';
 
+const { hasCurrentVerification } = require('./backup-health');
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_VERIFICATION_DAYS = 365;
 const DEFAULT_DRILL_DAYS = 365;
@@ -78,11 +80,10 @@ function backupCheck(backupHealth) {
     ''
   );
   const verified = backupHealth.verified || null;
-  const hasCreatedAt = Boolean(parseDate(backupHealth.verifiedBackupCreatedAt));
-  if (verified && verified.state === 'current' && hasCreatedAt) {
+  if (hasCurrentVerification(backupHealth)) {
     return check('verified-backup', 'Verified encrypted backup', 'pass', points, points, '');
   }
-  if (verified && verified.state === 'due') {
+  if (verified && verified.state === 'due' && backupHealth.backup?.state !== 'due') {
     return check('verified-backup', 'Verified encrypted backup', 'review', 4, points, 'Verify a current encrypted backup.');
   }
   return check('verified-backup', 'Verified encrypted backup', 'incomplete', 0, points, 'Create and verify an encrypted backup stored separately from the working copy.');

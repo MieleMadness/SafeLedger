@@ -72,8 +72,6 @@ const getStorageHealth = () => required('getStorageHealth')();
 const openDataFolder = () => required('openDataFolder')();
 const resetStorageIdentity = () => required('resetStorageIdentity')();
 const getBackupHealth = () => required('getBackupHealth')();
-const recordBackupSuccess = () => required('recordBackupSuccess')();
-const recordBackupVerified = (createdAt) => required('recordBackupVerified')(createdAt);
 const backupAllData = () => required('backupAllData')();
 const verifyBackup = (password) => required('verifyBackup')(password);
 const restoreAllData = () => required('restoreAllData')();
@@ -120,8 +118,6 @@ module.exports = {
   openDataFolder,
   resetStorageIdentity,
   getBackupHealth,
-  recordBackupSuccess,
-  recordBackupVerified,
   backupAllData,
   verifyBackup,
   restoreAllData,

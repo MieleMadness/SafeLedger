@@ -14,7 +14,8 @@ assert(dashboard.includes("'device-health-section'"));
 assert(dashboard.includes('Check SafeLedgerData storage availability and encrypted-backup freshness. These checks stay local to this device.'),
   'Device & Backup Health should explain the local-only storage/backup checks below its title.');
 assert(dashboard.includes('window.safeLedgerApi.getStorageHealth()'));
-assert(dashboard.includes('window.safeLedgerApi.getBackupHealth()'));
+assert(dashboard.includes('window.safeLedgerApi.getRecoveryIntelligence()'));
+assert(dashboard.includes('backupHealth: result.backupHealth'));
 assert(dashboard.includes("'Portable storage'"));
 assert(dashboard.includes("'Encrypted backup'"));
 assert(dashboard.includes("backupHealth.backup.state === 'due'"));

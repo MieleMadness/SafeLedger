@@ -201,6 +201,7 @@ function formatBytes(value) {
 }
 
 function backupAgeLabel(entry) {
+  if (entry?.reason) return entry.reason;
   if (!entry || entry.state === 'never') return 'Never';
   const days = Number(entry.ageDays || 0);
   if (days === 0) return 'Today';
@@ -404,7 +405,7 @@ function renderMaintenanceSnapshot(area, summary, device = {}) {
       : null;
   appendMaintenanceRow(list, {
     title: 'Backup activity',
-    description: `Backup ${backupAgeLabel(backupHealth.backup)} • Verified ${backupAgeLabel(backupHealth.verified)} • Latest vault activity ${formatActivityTime(activity)}`,
+    description: `Backup ${backupAgeLabel(backupHealth.backup)} • Last check: ${backupAgeLabel(backupHealth.verified)} • Latest vault activity ${formatActivityTime(activity)}`,
     statusText: backupDue || verifyDue ? 'Review' : 'Current',
     statusKind: backupDue || verifyDue ? 'Needs Review' : 'Ready',
     action: backupAction
@@ -430,10 +431,11 @@ function appendSimulatorList(host, titleText, values) {
 }
 
 async function runBackupResolution(actionId) {
+  const header = document.querySelector('#detailArea .dashboard-header');
   if (actionId === 'create-backup') await securityEnhancements.exportEncryptedBackup();
   else if (actionId === 'verify-backup') await securityEnhancements.verifyEncryptedBackup();
   else return;
-  await showDashboard();
+  if (header?.isConnected) await showDashboard();
 }
 
 function renderSimulatorResult(host, simulation, options = {}) {
@@ -563,7 +565,7 @@ function renderDeviceHealth(area, device = {}) {
     appendHealthRow(
       section,
       'Encrypted backup',
-      `Last backup: ${backupAgeLabel(backupHealth.backup)} • Last verified: ${backupAgeLabel(backupHealth.verified)}`,
+      `Last backup: ${backupAgeLabel(backupHealth.backup)} • Last check: ${backupAgeLabel(backupHealth.verified)}`,
       backupDue || verifyDue ? 'Review' : 'Current',
       backupDue || verifyDue ? 'Needs Review' : 'Ready',
       nextAction
@@ -617,6 +619,14 @@ function render(summary, device = {}, intelligence = null) {
   motion.dashboardEntrance(area);
 }
 
+async function loadOverview() {
+  if (typeof window.safeLedgerApi.getRecoveryIntelligence === 'function') {
+    const combined = await window.safeLedgerApi.getRecoveryIntelligence().catch(() => null);
+    if (combined?.ok && combined.summary && combined.backupHealth) return combined;
+  }
+  return window.safeLedgerApi.getDashboardSummary();
+}
+
 async function showDashboard() {
   detailActions.clear();
   const area = clearArea();
@@ -627,20 +637,18 @@ async function showDashboard() {
   loading.textContent = 'Reviewing encrypted vault records locally…';
   area.appendChild(loading);
   try {
-    const [result, storage, backupResult, activityResult, intelligenceResult] = await Promise.all([
-      window.safeLedgerApi.getDashboardSummary(),
+    const [result, storage, activityResult] = await Promise.all([
+      loadOverview(),
       typeof window.safeLedgerApi.getStorageHealth === 'function' ? window.safeLedgerApi.getStorageHealth().catch(() => null) : Promise.resolve(null),
-      typeof window.safeLedgerApi.getBackupHealth === 'function' ? window.safeLedgerApi.getBackupHealth().catch(() => null) : Promise.resolve(null),
-      typeof window.safeLedgerApi.getActivityHistory === 'function' ? window.safeLedgerApi.getActivityHistory(1).catch(() => null) : Promise.resolve(null),
-      typeof window.safeLedgerApi.getRecoveryIntelligence === 'function' ? window.safeLedgerApi.getRecoveryIntelligence().catch(() => null) : Promise.resolve(null)
+      typeof window.safeLedgerApi.getActivityHistory === 'function' ? window.safeLedgerApi.getActivityHistory(1).catch(() => null) : Promise.resolve(null)
     ]);
     if (!area.isConnected || loading.parentNode !== area) return;
     if (!result || !result.ok) throw new Error(result && result.message ? result.message : 'Unable to build Vault Overview.');
     render(result.summary, {
       storage,
-      backupHealth: backupResult && backupResult.health ? backupResult.health : null,
+      backupHealth: result.backupHealth || null,
       activity: activityResult && Array.isArray(activityResult.entries) ? activityResult.entries : []
-    }, intelligenceResult && intelligenceResult.ok === true ? intelligenceResult.intelligence : null);
+    }, result.intelligence || null);
   } catch (err) {
     if (!area.isConnected || loading.parentNode !== area) return;
     area.innerHTML = '';

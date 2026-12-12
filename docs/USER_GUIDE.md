@@ -157,6 +157,10 @@ Current complete-backup format **v3** contains encrypted vault files and the key
 3. Check the results for structure, manifest integrity, encrypted-vault authentication, record counts and whether independent password recovery was demonstrated.
 4. Record the verification date. Repeat after important changes and before retiring an old backup.
 
+In this development build, Vault Overview uses the backup's creation date and the date of the password check. Checking an old copy today does not make it current. A legacy compatibility check cannot confirm independent recovery. After upgrading from a build that recorded only a check date, create a fresh backup and verify that same file to refresh the status.
+
+Backup health follows the selected reminder interval. With reminders off, the readiness display still uses a 90-day freshness check. If SafeLedger reports that it could not update a reminder, the file operation completed but the displayed status may be out of date.
+
 **Under the hood — hash versus password:** A SHA-256 digest detects changes in archived bytes; it does not prove that you know the correct master password. Version-3 verification can use its key envelope to demonstrate independent password-based recovery. Older compatible backups may support more limited verification depending on how they were created. Verification does not alter the live vault.
 
 ## 7.3 Restore a backup

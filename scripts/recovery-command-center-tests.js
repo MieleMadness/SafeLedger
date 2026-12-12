@@ -72,7 +72,32 @@ for (const scenario of simulator.SCENARIOS) {
 }
 assert.strictEqual(simulator.simulate('device-lost', facts).status, 'Ready');
 assert.strictEqual(simulator.simulate('family-access', facts).status, 'Ready');
-assert.strictEqual(simulator.simulate('safeledger-device-lost', facts, { backup: { state: 'current' }, verified: { state: 'current' } }).score, 100);
+const backupHealth = require('../src/main/backup-health');
+const ago = days => new Date(now - days * 86400000).toISOString();
+const recent = {
+  lastBackupAt: ago(2), lastVerifiedBackupCreatedAt: ago(2),
+  lastVerifiedBackupAt: ago(1), lastBackupVerificationMode: 'backup-password'
+};
+const deviceLoss = patch => simulator.simulate('safeledger-device-lost', facts,
+  backupHealth.summarize({ ...recent, ...patch }, now));
+assert.strictEqual(deviceLoss({}).score, 100);
+for (const patch of [
+  { lastBackupVerificationMode: 'legacy-current-session' },
+  { lastBackupVerificationMode: null },
+  { lastVerifiedBackupAt: ago(-1) },
+  { lastVerifiedBackupCreatedAt: null },
+  { lastVerifiedBackupCreatedAt: ago(400) },
+  { lastBackupAt: ago(0) }
+]) {
+  const outcome = deviceLoss(patch);
+  assert.strictEqual(outcome.status, 'Needs Review');
+  assert.strictEqual(outcome.actions[0].id, 'verify-backup');
+}
+for (const backupReminderDays of [0, 90, 180, 365]) {
+  const outcome = deviceLoss({lastBackupAt: ago(400), lastVerifiedBackupCreatedAt: ago(400), backupReminderDays});
+  assert.strictEqual(outcome.status, 'Incomplete');
+  assert.strictEqual(outcome.actions[0].id, 'create-backup');
+}
 assert.strictEqual(simulator.simulate('safeledger-device-lost', facts, { backup: { state: 'current' }, verified: { state: 'due' } }).status, 'Needs Review');
 
 const btcA = { name: 'Bitcoin', symbol: 'BTC', customFields: [{ label: 'Network', type: 'text', value: 'Bitcoin' }] };

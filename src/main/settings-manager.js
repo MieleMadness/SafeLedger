@@ -40,6 +40,7 @@ const defaults = () => ({
   lastBackupAt: null,
   lastVerifiedBackupAt: null,
   lastVerifiedBackupCreatedAt: null,
+  lastBackupVerificationMode: null,
   backupReminderDays: backupHealth.DEFAULT_REMINDER_DAYS
 });
 
@@ -77,6 +78,7 @@ function normalizeSettings(settings, now = Date.now()) {
   next.lastBackupAt = backupHealth.normalizeTimestamp(next.lastBackupAt);
   next.lastVerifiedBackupAt = backupHealth.normalizeTimestamp(next.lastVerifiedBackupAt);
   next.lastVerifiedBackupCreatedAt = backupHealth.normalizeTimestamp(next.lastVerifiedBackupCreatedAt);
+  next.lastBackupVerificationMode = backupHealth.normalizeMode(next.lastBackupVerificationMode);
   next.backupReminderDays = backupHealth.normalizeReminderDays(next.backupReminderDays);
 
   const lockTime = Number(next.lockLoginTime);

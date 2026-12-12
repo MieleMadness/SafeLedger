@@ -46,8 +46,6 @@ contextBridge.exposeInMainWorld('safeLedgerApi', Object.freeze({
   openDataFolder: () => invoke('device-open-data-folder'),
   resetStorageIdentity: () => invoke('device-reset-storage-identity'),
   getBackupHealth: () => invoke('device-backup-health'),
-  recordBackupSuccess: () => invoke('device-record-backup-success'),
-  recordBackupVerified: (createdAt) => invoke('device-record-backup-verified', createdAt),
   backupAllData: () => invoke('security-backup-all'),
   verifyBackup: (password) => invoke('security-verify-backup', String(password || '')),
   restoreAllData: () => invoke('security-restore-all'),

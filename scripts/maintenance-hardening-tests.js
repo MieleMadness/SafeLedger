@@ -134,7 +134,10 @@ function testContracts() {
   assert(security.includes("ipc.handle('security-restore-all', (event) => runStorageOperation(async () =>"));
   assert(security.includes("ipc.handle('security-backup-all', (event) => runStorageOperation(async () =>"));
   assert(security.includes("ipc.handle('legacy-import-run', (event, password) => runStorageOperation(async () =>"));
-  assert(bootstrap.includes("ipc.handle('device-record-backup-success', (event) => runStorageOperation(async () =>"));
+  assert(!bootstrap.includes("ipc.handle('device-record-backup-"));
+  assert(security.includes("ipc.handle('security-verify-backup', (event, password) => runStorageOperation(async () =>"));
+  assert(security.includes('await recordBackupMetadata(saveBackupMetadata, payload.created)'));
+  assert(security.includes('await recordBackupMetadata(saveBackupMetadata, report.created, report)'));
   assert(login.includes('const serializeAttempt = createWorkspaceOperationQueue()'));
   assert(main.includes('guiSmokeLayout.verifyProfileIconGeometry(win.webContents)'));
   assert(gui.includes("for (const appearance of ['light', 'colorful', 'dark'])"));

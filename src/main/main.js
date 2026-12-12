@@ -362,7 +362,14 @@ function registerCoreIpcHandlers() {
     clipboard,
     cryptoSession,
     getMainWindow,
-    getDataRoot
+    getDataRoot,
+    async saveBackupMetadata(patch) {
+      const loaded = await settingsManager.loadSettings(settingsDir);
+      const saved = await settingsManager.saveSettings(settingsDir, { ...loaded.settings, ...patch });
+      currentSettings = saved.settings;
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) win.webContents.send('result-save-settings', { settings: currentSettings });
+    }
   });
 
   ipc.on('request-settings', (event) => {

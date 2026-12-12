@@ -10,6 +10,8 @@ const keyEnvelope = require('./key-envelope');
 const vaultSchema = require('./vault-schema');
 const legacyImport = require('./legacy-import');
 const dashboardSummary = require('./dashboard-summary');
+const backupHealth = require('./backup-health');
+const settingsManager = require('./settings-manager');
 const recoveryBinder = require('./recovery-binder');
 const activityHistory = require('./activity-history');
 const globalSearch = require('./global-search');
@@ -302,7 +304,7 @@ async function verifyBackupPayloadWithPassword(payload, password, currentDataKey
   }
 }
 
-async function buildDashboard(dataRoot, cryptoSession) {
+async function buildDashboard(dataRoot, cryptoSession, health) {
   const key = getSessionKey(cryptoSession);
   const vaultDir = path.join(dataRoot, 'vaults');
   const list = await robustVault.readVaultList(path.join(vaultDir, 'vaultlist.json'), key);
@@ -310,12 +312,12 @@ async function buildDashboard(dataRoot, cryptoSession) {
   for (const profile of list.vaults || []) {
     try {
       const vaultData = await robustVault.readVault(path.join(vaultDir, profile.file), key);
-      entries.push({ profileName: String(profile.name || 'Profile'), vaultData });
+      entries.push({ profileName: String(profile.name || 'Profile'), profileFile: profile.file, vaultData });
     } catch (_) {
       entries.push({ profileName: String(profile.name || 'Profile'), vaultData: { groups: [] }, readError: true });
     }
   }
-  return dashboardSummary.summarize(entries);
+  return dashboardSummary.summarize(entries, { backupHealth: health });
 }
 
 async function buildGlobalSearch(dataRoot, cryptoSession, query) {
@@ -346,7 +348,22 @@ async function buildRecoveryBinder(dataRoot, cryptoSession, fileName, options) {
   return recoveryBinder.buildBinder(profile, vaultData, options);
 }
 
-function registerIpcHandlers({ ipc, dialog, clipboard, cryptoSession, getMainWindow, getDataRoot }) {
+// Called inside the serialized backup operation. Reminder failures do not
+// change the outcome of a completed export or verification.
+async function recordBackupMetadata(save, created, report) {
+  try {
+    await save(report ? {
+      lastVerifiedBackupAt: new Date().toISOString(),
+      lastVerifiedBackupCreatedAt: created,
+      lastBackupVerificationMode: report.verificationMode
+    } : { lastBackupAt: created });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function registerIpcHandlers({ ipc, dialog, clipboard, cryptoSession, getMainWindow, getDataRoot, saveBackupMetadata }) {
   const marker = '__safeLedgerSecurityMainIpcRegistered';
   if (global[marker]) return;
   global[marker] = true;
@@ -356,8 +373,11 @@ function registerIpcHandlers({ ipc, dialog, clipboard, cryptoSession, getMainWin
     assertTrustedEvent(event, getMainWindow);
     assertUnlocked(cryptoSession);
     try {
-      const summary = await buildDashboard(getDataRoot(), cryptoSession);
-      return { ok: true, summary };
+      const root = getDataRoot();
+      const loaded = await settingsManager.loadSettings(path.join(root, 'settings'));
+      const health = backupHealth.summarize(loaded.settings);
+      const summary = await buildDashboard(root, cryptoSession, health);
+      return { ok: true, summary, backupHealth: health };
     } catch (err) {
       return { ok: false, message: err && err.message ? err.message : 'Unable to build recovery dashboard.' };
     }
@@ -422,7 +442,8 @@ function registerIpcHandlers({ ipc, dialog, clipboard, cryptoSession, getMainWin
     };
     await writeBackupFile(selection.filePath, payload);
     await audit(dataRoot, 'complete-data-backup-exported');
-    return { ok: true, fileCount: Object.keys(files).length };
+    const metadataSaved = await recordBackupMetadata(saveBackupMetadata, payload.created);
+    return { ok: true, fileCount: Object.keys(files).length, metadataSaved };
   }));
 
   ipc.handle('security-verify-backup', (event, password) => runStorageOperation(async () => {
@@ -439,7 +460,8 @@ function registerIpcHandlers({ ipc, dialog, clipboard, cryptoSession, getMainWin
       const payload = JSON.parse(await fs.promises.readFile(selection.filePaths[0], 'utf8'));
       const report = await verifyBackupPayloadWithPassword(payload, password, getSessionKey(cryptoSession));
       await audit(getDataRoot(), report.recoveryVerified ? 'complete-data-backup-recovery-verified' : 'complete-data-backup-legacy-verified');
-      return { ok: true, report };
+      const metadataSaved = await recordBackupMetadata(saveBackupMetadata, report.created, report);
+      return { ok: true, report, metadataSaved };
     } catch (err) {
       return { ok: false, message: err && err.message ? err.message : 'Backup verification failed.' };
     }
@@ -550,6 +572,7 @@ module.exports = {
     validateBackupPayload,
     verifyBackupPayload,
     verifyBackupPayloadWithPassword,
+    recordBackupMetadata,
     verifyStagedPayload,
     commitStagedRestore,
     stageRestore,

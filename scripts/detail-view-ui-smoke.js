@@ -112,6 +112,33 @@ function checkCustomFields(root) {
   }
 }
 
+async function checkBackupOverview(root) {
+  const assert = require('assert');
+  const dashboard = require(root + '/dashboard-ui');
+  const health = require(root + '/backup-health');
+  const now = new Date().toISOString();
+  const backupHealth = health.summarize({
+    lastBackupAt: now, lastVerifiedBackupAt: now, lastVerifiedBackupCreatedAt: now,
+    lastBackupVerificationMode: 'legacy-current-session'
+  });
+  const summary = require(root + '/dashboard-summary').summarize([], {backupHealth});
+  let fallbackReads = 0;
+  window.safeLedgerApi = {
+    getRecoveryIntelligence: async () => ({ok: true, summary, backupHealth}),
+    getDashboardSummary: async () => {
+      fallbackReads++;
+      return {ok: true, summary, backupHealth};
+    }
+  };
+  await dashboard.show();
+  assert.strictEqual(fallbackReads, 0);
+  assert(document.getElementById('detailArea').textContent.includes('Legacy compatibility check only'));
+  window.safeLedgerApi.getRecoveryIntelligence = async () => { throw new Error('Unavailable'); };
+  await dashboard.show();
+  assert.strictEqual(fallbackReads, 1);
+  assert(document.getElementById('detailArea').textContent.includes('Legacy compatibility check only'));
+}
+
 async function checkWorkspaceChanges(root) {
   const assert = require('assert');
   const find = selector => document.querySelector(selector);
@@ -214,7 +241,9 @@ async function checkWorkspaceChanges(root) {
 if (!process.versions.electron) {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const result = require('child_process').spawnSync(require('electron'), [__filename, '--disable-gpu'], {
+  const args = [__filename, '--disable-gpu'];
+  if (process.argv.includes('--packaged-win')) args.push('--packaged-win');
+  const result = require('child_process').spawnSync(require('electron'), args, {
     env, stdio: 'inherit', timeout: 30000, windowsHide: true
   });
   if (result.error) console.error(result.error.message);
@@ -226,10 +255,13 @@ if (!process.versions.electron) {
       webPreferences: {nodeIntegration: true, contextIsolation: false}});
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     try {
+      const packaged = process.argv.includes('--packaged-win');
+      const source = path.resolve(__dirname, packaged ? '../dist/win-unpacked/resources/app.asar/src/main' : '../src/main');
+      if (packaged) console.log('Checking renderer modules from the Windows app.asar.');
       await win.loadFile(path.join(__dirname, 'global-search-fixture.html'));
       console.log(await win.webContents.executeJavaScript(`(async () => {
         const assert = require('assert');
-        const root = ${JSON.stringify(path.join(__dirname, '../src/main'))};
+        const root = ${JSON.stringify(source)};
         const activity = require(root + '/activity-history-ui');
         const dashboard = require(root + '/dashboard-ui');
         const binder = require(root + '/recovery-binder-ui');
@@ -267,8 +299,8 @@ if (!process.versions.electron) {
         assert(area.textContent.includes('No security activity'));
         return 'PASS Chromium detail views: delayed success/failure cannot replace navigation or lock screens; latest history wins; filters expose their state.';
       })()`));
-      for (const check of [checkRecoveryPrinting, checkCustomFields, checkWorkspaceChanges]) {
-        const root = JSON.stringify(path.join(__dirname, '../src/main'));
+      for (const check of [checkRecoveryPrinting, checkCustomFields, checkBackupOverview, checkWorkspaceChanges]) {
+        const root = JSON.stringify(source);
         await win.webContents.executeJavaScript(`(${check})(${root})`);
         console.log('PASS Chromium ' + check.name);
       }
@@ -289,7 +321,7 @@ if (!process.versions.electron) {
               document.body.style.background = 'var(--sl-bg)';
               const area = document.getElementById('detailArea');
               area.style.cssText = 'width:min(540px,calc(100% - 32px));margin:16px auto;';
-              require(${JSON.stringify(path.join(__dirname, '../src/main/activity-history-ui'))}).render([
+              require(${JSON.stringify(path.join(source, 'activity-history-ui'))}).render([
                 {timestamp: new Date().toISOString(), event: 'wallet-updated'},
                 {timestamp: new Date().toISOString(), event: 'recovery-drill-completed'}
               ]);

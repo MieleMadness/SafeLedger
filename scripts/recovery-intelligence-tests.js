@@ -33,7 +33,8 @@ function testRecoveryHealthIsExplainableAndSecretFree() {
   const result = recoveryHealth.evaluateWallet(wallet, {
     now,
     backupHealth: {
-      verified: { state: 'current', ageDays: 3 },
+      backup: { state: 'current' },
+      verified: { state: 'current', mode: 'backup-password', ageDays: 3 },
       verifiedBackupCreatedAt: '2026-08-25T00:00:00.000Z'
     }
   });

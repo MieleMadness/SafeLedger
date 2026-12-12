@@ -6,7 +6,6 @@ const runtimeUtils = require('./runtime-utils');
 const cryptoSession = require('./crypto-session-main');
 const securityMain = require('./security-main');
 const settingsManager = require('./settings-manager');
-const { runStorageOperation } = require('./workspace-operation-queue');
 const backupHealth = require('./backup-health');
 const robustVault = require('./robust-vault');
 const dashboardSummary = require('./dashboard-summary');
@@ -157,14 +156,6 @@ function startAllowedRuntime() {
     return key;
   }
 
-  function syncRendererSettings(settings) {
-    const win = mainRuntime.getMainWindow();
-    if (!win) return;
-    try {
-      win.webContents.send('result-save-settings', { settings });
-    } catch (_) {}
-  }
-
   async function loadProfileEntries() {
     const key = getSessionKey();
     const vaultDir = path.join(getDataRoot(), 'vaults');
@@ -186,6 +177,7 @@ function startAllowedRuntime() {
     const loaded = await settingsManager.loadSettings(getSettingsDir());
     const currentBackupHealth = backupHealth.summarize(loaded.settings);
     return {
+      backupHealth: currentBackupHealth,
       summary: dashboardSummary.summarize(entries, { backupHealth: currentBackupHealth }),
       intelligence: buildRecoveryIntelligence(entries, sensitiveFingerprints)
     };
@@ -234,35 +226,11 @@ function startAllowedRuntime() {
     return { ok: true, health: backupHealth.summarize(loaded.settings), settings: loaded.settings };
   });
 
-  ipc.handle('device-record-backup-success', (event) => runStorageOperation(async () => {
-    assertTrustedEvent(event);
-    const loaded = await settingsManager.loadSettings(getSettingsDir());
-    const saved = await settingsManager.saveSettings(getSettingsDir(), Object.assign({}, loaded.settings, {
-      lastBackupAt: new Date().toISOString()
-    }));
-    // The underlying backup operation already writes the generic backup audit
-    // event. This endpoint records only non-secret reminder metadata.
-    syncRendererSettings(saved.settings);
-    return { ok: true, settings: saved.settings, health: backupHealth.summarize(saved.settings) };
-  }));
-
-  ipc.handle('device-record-backup-verified', (event, createdAt) => runStorageOperation(async () => {
-    assertTrustedEvent(event);
-    const loaded = await settingsManager.loadSettings(getSettingsDir());
-    const saved = await settingsManager.saveSettings(getSettingsDir(), Object.assign({}, loaded.settings, {
-      lastVerifiedBackupAt: new Date().toISOString(),
-      lastVerifiedBackupCreatedAt: backupHealth.normalizeTimestamp(createdAt)
-    }));
-    // Backup verification itself owns its Activity History entry.
-    syncRendererSettings(saved.settings);
-    return { ok: true, settings: saved.settings, health: backupHealth.summarize(saved.settings) };
-  }));
-
   ipc.handle('recovery-intelligence-summary', async (event) => {
     assertTrustedEvent(event);
     try {
       const result = await buildRecoveryIntelligenceSummary();
-      return { ok: true, summary: result.summary, intelligence: result.intelligence };
+      return { ok: true, ...result };
     } catch (err) {
       return { ok: false, message: err && err.message ? err.message : 'Unable to build Recovery Intelligence summary.' };
     }
