@@ -202,7 +202,7 @@ async function mutateRecord({ vault, vaultDir, key, request }) {
     const patch = normalizeRecordPatch(request.record);
     if (!patch.name) throw new Error('Asset name is required.');
     const record = Object.assign({ created: new Date().toISOString() }, patch);
-    if (record.manualBalance) record.balanceUpdated = new Date().toISOString();
+    if (record.manualBalance?.trim()) record.balanceUpdated = record.created;
     assertDuplicateApproved(group.records, record, -1, request);
     group.records.push(record);
     group.records.sort(compareByName);
@@ -214,7 +214,10 @@ async function mutateRecord({ vault, vaultDir, key, request }) {
     const patch = normalizeRecordPatch(request.record);
     const updated = Object.assign({}, existing, patch, { modified: new Date().toISOString() });
     if (!updated.name) throw new Error('Asset name is required.');
-    if (Object.prototype.hasOwnProperty.call(patch, 'manualBalance') && patch.manualBalance && patch.manualBalance !== existing.manualBalance) updated.balanceUpdated = new Date().toISOString();
+    if (Object.prototype.hasOwnProperty.call(patch, 'manualBalance')) {
+      if (!patch.manualBalance.trim()) delete updated.balanceUpdated;
+      else if (patch.manualBalance !== existing.manualBalance) updated.balanceUpdated = updated.modified;
+    }
     if (!duplicateAsset.sameIdentity(existing, updated)) assertDuplicateApproved(group.records, updated, index, request);
     group.records[index] = updated;
     group.records.sort(compareByName);
