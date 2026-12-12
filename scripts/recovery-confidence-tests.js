@@ -5,12 +5,29 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const encryption = require('../src/main/encryption');
-const keyEnvelope = require('../src/main/key-envelope');
-const robustVault = require('../src/main/robust-vault');
-const vaultSchema = require('../src/main/vault-schema');
-const securityMain = require('../src/main/security-main');
-const profileTransaction = require('../src/main/profile-transaction');
+const packaged = process.argv.includes('--packaged-win');
+if (packaged && !process.versions.electron) {
+  const executable = path.resolve(__dirname, '../dist/win-unpacked/SafeLedger.exe');
+  assert(fs.existsSync(executable), 'Run npm run dist:win before testing packaged recovery.');
+  const result = require('child_process').spawnSync(executable, [__filename, '--packaged-win'], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    stdio: 'inherit', windowsHide: true, timeout: 90000
+  });
+  if (result.error) throw result.error;
+  process.exit(result.status ?? 1);
+}
+const appRoot = packaged ? '../dist/win-unpacked/resources/app.asar' : '..';
+if (packaged) {
+  assert(process.versions.electron, 'Use the Electron runtime to read the packaged application.');
+  assert.strictEqual(require(appRoot + '/package.json').version, require('../package.json').version);
+  console.log('Testing Windows recovery from the packaged app.asar.');
+}
+const encryption = require(appRoot + '/src/main/encryption');
+const keyEnvelope = require(appRoot + '/src/main/key-envelope');
+const robustVault = require(appRoot + '/src/main/robust-vault');
+const vaultSchema = require(appRoot + '/src/main/vault-schema');
+const securityMain = require(appRoot + '/src/main/security-main');
+const profileTransaction = require(appRoot + '/src/main/profile-transaction');
 
 function backupPayload(dataKey, envelope, version = 3) {
   const list = {
@@ -34,6 +51,38 @@ function backupPayload(dataKey, envelope, version = 3) {
   };
 }
 
+async function checkRestoredVault(payload, password, unrelatedCurrentKey) {
+  const temp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'safeledger-restore-roundtrip-'));
+  try {
+    const root = path.join(temp, 'SafeLedgerData');
+    await fs.promises.mkdir(root);
+    await fs.promises.writeFile(path.join(root, 'original.txt'), 'before');
+    const backup = path.join(temp, 'roundtrip.slgbak');
+    await securityMain._test.writeBackupFile(backup, payload);
+    const saved = JSON.parse(await fs.promises.readFile(backup, 'utf8'));
+    const report = await securityMain._test.verifyBackupPayloadWithPassword(saved, password, unrelatedCurrentKey);
+    assert.strictEqual(report.recoveryVerified, true);
+    const { safetyDir } = await securityMain._test.stageRestore(root, saved);
+    assert.strictEqual(await fs.promises.readFile(path.join(safetyDir, 'original.txt'), 'utf8'), 'before');
+    assert(!fs.existsSync(path.join(root, 'original.txt')));
+
+    // Reopen from the promoted files without using the original session key.
+    const vaults = path.join(root, 'vaults');
+    const envelope = JSON.parse(await fs.promises.readFile(path.join(vaults, 'key-envelope.json'), 'utf8'));
+    const unlocked = await keyEnvelope.unlockEnvelope(password, envelope);
+    assert.strictEqual(unlocked.ok, true);
+    try {
+      const list = await robustVault.readVaultList(path.join(vaults, 'vaultlist.json'), unlocked.dataKey);
+      const profile = await robustVault.readVault(path.join(vaults, list.vaults[0].file), unlocked.dataKey);
+      assert.deepStrictEqual(profile.groups[0].records.map(record => record.name), ['Bitcoin', 'Ethereum']);
+    } finally {
+      unlocked.dataKey.fill(0);
+    }
+  } finally {
+    await fs.promises.rm(temp, { recursive: true, force: true });
+  }
+}
+
 async function testIndependentBackupUnlock() {
   const password = 'RecoveryConfidence123';
   const dataKey = crypto.randomBytes(32);
@@ -47,6 +96,7 @@ async function testIndependentBackupUnlock() {
     assert.strictEqual(report.profileCount, 1);
     assert.strictEqual(report.walletCount, 1);
     assert.strictEqual(report.assetCount, 2);
+    await checkRestoredVault(payload, password, unrelatedCurrentKey);
 
     await assert.rejects(
       securityMain._test.verifyBackupPayloadWithPassword(payload, 'WrongRecoveryPassword123', unrelatedCurrentKey),

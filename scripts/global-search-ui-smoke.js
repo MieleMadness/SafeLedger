@@ -25,7 +25,8 @@ if (!process.versions.electron) {
         document.body.innerHTML = '<button id="opener">Open search</button>';
         const opener = document.getElementById('opener');
         opener.focus();
-        ui.configure({ isUnlocked: () => true });
+        let selected;
+        ui.configure({ isUnlocked: () => true, onSelect: result => { selected = result; } });
         const pending = [];
         window.safeLedgerApi = { globalSearch: query => new Promise(resolve => pending.push({query, resolve})) };
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -57,7 +58,30 @@ if (!process.versions.electron) {
         ui.open(); enter('cancel'); ui.close(); ui.open();
         await wait(130);
         assert.strictEqual(pending.length, 2, 'closed dialog must cancel debounce work');
-        ui.close();
+        enter('TKN');
+        await wait(130);
+        const assets = ['Ethereum', 'Polygon'].map((network, recordIndex) => ({
+          type: 'asset', title: 'Token', subtitle: 'TKN · ' + network + ' · Demo · Test', recordIndex
+        }));
+        pending[2].resolve({ok: true, results: assets});
+        await wait(0);
+        const rows = document.querySelectorAll('.global-search-result');
+        assert.strictEqual(rows.length, 2);
+        for (const [index, row] of rows.entries()) {
+          const meta = row.querySelector('.global-search-result-meta');
+          assert.strictEqual(meta.innerText, assets[index].subtitle);
+          assert(meta.clientWidth > 0 && meta.scrollWidth <= meta.clientWidth);
+        }
+        const reopenedClose = document.querySelector('.global-search-close');
+        reopenedClose.focus();
+        reopenedClose.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}));
+        assert.strictEqual(document.activeElement, rows[1]);
+        rows[1].dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true}));
+        assert.strictEqual(document.activeElement, reopenedClose);
+        input().focus();
+        input().dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+        assert.strictEqual(selected.recordIndex, 0);
+        assert.strictEqual(document.activeElement, opener);
         return 'PASS Chromium search: labels, focus wrap/restore, stale response rejection, close/reopen timer cleanup.';
       })()`);
       console.log(result);

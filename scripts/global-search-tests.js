@@ -72,6 +72,25 @@ assert.strictEqual(globalSearch.search(entries, 'blue device')[0].type, 'wallet'
 assert.strictEqual(globalSearch.search(entries, '2026 reserve')[0].type, 'asset');
 assert.deepStrictEqual(globalSearch.search(entries, 'x'), []);
 
+const multichain = [{
+  profile: { name: 'Test', file: 'test.json' },
+  vaultData: { groups: [{ name: 'Demo', records: [
+    { name: 'Token', symbol: 'TKN', customFields: [{ label: ' Network ', type: 'text', value: ' Ethereum ' }] },
+    { name: 'Token', symbol: 'TKN', customFields: [{ label: 'network', type: 'text', value: 'Polygon' }] },
+    { name: 'Token', symbol: 'TKN', customFields: [{ label: 'Network', type: 'sensitive', value: secrets.customSecret }] },
+    { name: 'Token', symbol: 'TKN' }
+  ] }] }
+}];
+const matches = globalSearch.search(multichain, 'TKN');
+assert.deepStrictEqual(matches.map(item => [item.recordIndex, item.subtitle]), [
+  [0, 'TKN · Ethereum · Demo · Test'],
+  [1, 'TKN · Polygon · Demo · Test'],
+  [2, 'TKN · Demo · Test'],
+  [3, 'TKN · Demo · Test']
+]);
+assert.strictEqual(globalSearch.search(multichain, 'polygon')[0].recordIndex, 1);
+assert.deepStrictEqual(globalSearch.search(multichain, secrets.customSecret), []);
+
 for (const result of globalSearch.search(entries, 'ledger')) {
   assert(!Object.prototype.hasOwnProperty.call(result, 'searchText'));
   assert(!Object.prototype.hasOwnProperty.call(result, 'vaultData'));

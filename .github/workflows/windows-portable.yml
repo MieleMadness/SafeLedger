@@ -61,6 +61,10 @@ jobs:
         shell: pwsh
         run: npm run dist:win
 
+      - name: Verify encrypted recovery using the packaged Windows app
+        shell: pwsh
+        run: node scripts/recovery-confidence-tests.js --packaged-win
+
       - name: Stage clean download and verification files
         id: stage
         shell: pwsh

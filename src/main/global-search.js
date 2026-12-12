@@ -61,6 +61,10 @@ function buildIndex(entries = []) {
       records.forEach((asset, recordIndex) => {
         const assetName = text(asset && asset.name) || 'Asset';
         const symbol = text(asset && asset.symbol).toUpperCase();
+        // Only the standard text field belongs in the visible result label.
+        const network = customFields.normalize(asset && asset.customFields)
+          .find(field => normalize(field.label) === 'network');
+        const networkName = network && network.type === 'text' ? text(network.value) : '';
         const assetSearch = [
           profileName,
           walletName,
@@ -73,7 +77,7 @@ function buildIndex(entries = []) {
         index.push({
           type: 'asset',
           title: assetName,
-          subtitle: [symbol, walletName, profileName].filter(Boolean).join(' · '),
+          subtitle: [symbol, networkName, walletName, profileName].filter(Boolean).join(' · '),
           profileName,
           profileFile,
           walletIndex,
