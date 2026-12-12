@@ -51,8 +51,17 @@ assert.deepStrictEqual(facts, {
   devicePlacementCount: 1,
   exchangeCount: 0,
   exchangePlanCoverageCount: 0,
+  serviceCount: 0,
   walletCount: 1
 });
+const mixed = dashboardSummary.summarize([{ vaultData: {
+  groups: ['Wallet', 'Exchange Account', 'Web3 Account', 'Website Account', 'Web3 / Website Account']
+    .map(category => ({ name: category, category }))
+} }]);
+const { counts, simulationFacts } = mixed;
+assert.deepStrictEqual([counts.vaultItems, counts.wallets, counts.exchanges, counts.services], [5, 1, 1, 3]);
+assert.deepStrictEqual([simulationFacts.vaultItemCount, simulationFacts.walletCount,
+  simulationFacts.exchangeCount, simulationFacts.serviceCount], [5, 1, 1, 3]);
 const factsJson = JSON.stringify(facts);
 for (const sensitiveFieldName of ['seedPhrase', 'password', 'privateAddress', 'recoveryLocation', 'publicAddress', 'backupPath']) {
   assert(!factsJson.includes(sensitiveFieldName), `Simulation facts must not expose a raw sensitive-field name: ${sensitiveFieldName}`);

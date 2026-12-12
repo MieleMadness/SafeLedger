@@ -123,6 +123,12 @@ SafeLedger includes offline token, network, wallet, exchange and website icon ca
 
 Use **Vault Overview** for inventory, recovery/maintenance indicators, and navigation to items requiring attention. Use **Global Search** to locate a Profile, Wallet or Asset rather than hunting through every section. Results are local to the unlocked application.
 
+Vault Overview groups Web3 and Website Accounts under **Services**. Older combined Web3 / Website Accounts also count as services. The recovery simulator uses the same categories.
+
+**Maintenance Snapshot** reminds you to review a Vault Item after 180 days. A verified item can still show **Ready** until its verification is more than 365 days old, provided the other recovery checks pass. Missing, unreadable or future dates do not count as completed checks.
+
+If a Profile cannot be read, the overview marks the inventory as **Partial**. Item counts cover readable Profiles only. The overall score and inventory scenarios appear once SafeLedger can read every Profile and assess at least one Vault Item. The backup scenario remains available.
+
 ## 6.2 Recovery Intelligence and Test Recovery
 
 1. Open the application's Recovery Intelligence/Recovery Health view for the relevant Profile or Vault Item.

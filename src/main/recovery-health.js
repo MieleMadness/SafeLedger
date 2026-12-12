@@ -21,10 +21,15 @@ function normalizeDays(value, fallback) {
   return Number.isFinite(parsed) && parsed > 0 && parsed <= 3650 ? parsed : fallback;
 }
 
+function verificationLimit(value) {
+  return normalizeDays(value, DEFAULT_VERIFICATION_DAYS);
+}
+
 function daysSince(value, now = Date.now()) {
   const date = parseDate(value);
   if (!date) return null;
-  return Math.max(0, Math.floor((Number(now) - date.getTime()) / DAY_MS));
+  const elapsed = Number(now) - date.getTime();
+  return Number.isFinite(elapsed) && elapsed >= 0 ? Math.floor(elapsed / DAY_MS) : null;
 }
 
 function hasRecoveryMethod(group = {}) {
@@ -91,7 +96,7 @@ function backupCheck(backupHealth) {
 
 function evaluateWallet(group = {}, context = {}) {
   const now = Number(context.now == null ? Date.now() : context.now);
-  const verificationDays = normalizeDays(context.verificationDays, DEFAULT_VERIFICATION_DAYS);
+  const verificationDays = verificationLimit(context.verificationDays);
   const drillDays = normalizeDays(context.drillDays, DEFAULT_DRILL_DAYS);
   const checks = [];
 
@@ -164,6 +169,7 @@ module.exports = {
   DAY_MS,
   DEFAULT_VERIFICATION_DAYS,
   DEFAULT_DRILL_DAYS,
+  verificationLimit,
   daysSince,
   hasRecoveryMethod,
   hasRecoveryLocation,

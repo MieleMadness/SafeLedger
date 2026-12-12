@@ -137,6 +137,35 @@ async function checkBackupOverview(root) {
   await dashboard.show();
   assert.strictEqual(fallbackReads, 1);
   assert(document.getElementById('detailArea').textContent.includes('Legacy compatibility check only'));
+
+  const {summarize} = require(root + '/dashboard-summary');
+  const area = document.getElementById('detailArea');
+  const readable = {vaultData: {groups: [{
+    name: 'Disposable', recoveryFormat: 'Example', recoveryLocation: 'Example',
+    recoveryInstructions: 'Example', lastRecoveryDrill: now,
+    lastVerified: new Date(Date.parse(now) - 200 * 86400000).toISOString()
+  }]}};
+  const failed = {readError: true};
+  for (const profiles of [[], [failed], [failed, readable]]) {
+    dashboard.render(summarize(profiles), {}, {});
+    assert(!area.querySelector('.dashboard-readiness-ring'));
+    assert(!area.textContent.includes('Everything documented is currently ready'));
+    assert(!area.textContent.includes('No supported validation errors'));
+    const rows = area.querySelectorAll('.vault-maintenance-section .dashboard-list-row');
+    for (const row of [rows[0], rows[1]]) {
+      assert(row.textContent.includes(profiles.length ? 'Partial' : 'No Items'));
+      assert(!row.querySelector('.is-ready'));
+    }
+    assert.strictEqual(area.querySelectorAll('.recovery-simulator-accordion').length, 1);
+    assert(area.querySelector('.recovery-simulator-accordion').textContent.includes('SafeLedgerData'));
+  }
+  dashboard.render(summarize([readable]));
+  assert(area.querySelector('.dashboard-readiness-ring'));
+  assert(area.textContent.includes('Everything documented is currently ready'));
+  assert(area.textContent.includes('after 180 days'));
+  assert(area.textContent.includes('after 365 days'));
+  assert(area.textContent.includes('1 Vault Item needs a verification review'));
+  assert.strictEqual(area.querySelectorAll('.recovery-simulator-accordion').length, 5);
 }
 
 async function checkWorkspaceChanges(root) {

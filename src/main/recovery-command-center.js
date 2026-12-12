@@ -9,12 +9,12 @@ function lower(value) {
 }
 
 function vaultItemKind(group = {}) {
-  const category = lower(group.category);
+  const category = lower(group && group.category);
   if (category.includes('exchange')) return 'exchange';
-  if (category.includes('website') || category.includes('service')) return 'service';
-  if (category.includes('hardware')) return 'hardware-wallet';
-  if (category.includes('software')) return 'software-wallet';
-  return 'wallet';
+  if (category.includes('web3') || category.includes('website') || category.includes('service')) return 'service';
+  if (category.includes('hardware')) return 'hardware';
+  if (category.includes('software')) return 'software';
+  return category.includes('wallet') ? 'other' : null;
 }
 
 function hasRecoveryMethod(group = {}) {
@@ -54,6 +54,7 @@ function buildResolutionTargets(profileEntries = []) {
   };
 
   for (const [profileIndex, entry] of profileEntries.entries()) {
+    if (entry && entry.readError) continue;
     const groups = entry && entry.vaultData && Array.isArray(entry.vaultData.groups) ? entry.vaultData.groups : [];
     for (const [walletIndex, group] of groups.entries()) {
       const target = navigationTarget(entry, group || {}, profileIndex, walletIndex);
@@ -86,15 +87,18 @@ function buildSimulationFacts(profileEntries = []) {
     devicePlacementCount: 0,
     exchangeCount: 0,
     exchangePlanCoverageCount: 0,
+    serviceCount: 0,
     walletCount: 0
   };
 
   for (const entry of profileEntries) {
+    if (entry && entry.readError) continue;
     const groups = entry && entry.vaultData && Array.isArray(entry.vaultData.groups) ? entry.vaultData.groups : [];
     for (const group of groups) {
       facts.vaultItemCount++;
       const kind = vaultItemKind(group);
       if (kind === 'exchange') facts.exchangeCount++;
+      else if (kind === 'service') facts.serviceCount++;
       else facts.walletCount++;
       const method = hasRecoveryMethod(group);
       const location = hasRecoveryLocation(group);
@@ -117,6 +121,7 @@ function buildSimulationFacts(profileEntries = []) {
 }
 
 module.exports = {
+  vaultItemKind,
   buildSimulationFacts,
   buildResolutionTargets,
   _test: { text, lower, vaultItemKind, hasRecoveryMethod, hasRecoveryLocation, hasInstructions, locationsAppearSeparate, navigationTarget }

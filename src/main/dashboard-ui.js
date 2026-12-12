@@ -298,9 +298,17 @@ function makeReadinessRing(percent) {
   return { wrap, progress };
 }
 
+function inventoryNotice(summary) {
+  if (summary.profileReadErrors) return 'Some Profiles could not be read. Check those Profiles and reopen Vault Overview.';
+  if (!summary.counts.vaultItems) return 'Add a Vault Item to assess recovery readiness.';
+  return '';
+}
+
 function renderInventory(area, summary) {
   const counts = summary.counts || {};
-  const section = makeSection('Vault Inventory', 'vault-inventory-section', vaultContentsLabel(counts));
+  const description = summary.profileReadErrors && !counts.vaultItems
+    ? 'No Vault Items could be assessed.' : vaultContentsLabel(counts);
+  const section = makeSection('Vault Inventory', 'vault-inventory-section', description);
   const stats = document.createElement('div');
   stats.className = 'dashboard-stats vault-inventory-stats';
   const vaultItems = Number(counts.wallets || 0) + Number(counts.exchanges || 0) + Number(counts.services || 0);
@@ -360,14 +368,17 @@ function renderMaintenanceSnapshot(area, summary, device = {}) {
   const staleInfo = summary.stale || {};
   const staleCount = Number(staleInfo.count) || 0;
   const staleTarget = summary.maintenanceTargets && summary.maintenanceTargets.verification;
+  const notice = inventoryNotice(summary);
+  const unavailable = summary.profileReadErrors ? 'Partial' : 'No Items';
+  const deadlines = `Maintenance reminders start after ${staleInfo.thresholdDays} days. Verification age affects readiness after ${staleInfo.readinessDays} days.`;
   const staleDescription = staleCount
     ? `${quantity(staleCount, 'Vault Item')} need${staleCount === 1 ? 's' : ''} a verification review${staleInfo.neverVerified ? ` • ${staleInfo.neverVerified} never verified` : ''}.`
-    : 'All Vault Items have been verified within the last 6 months.';
+    : notice || 'No verification reminders are due.';
   appendMaintenanceRow(list, {
     title: 'Recovery verification',
-    description: staleDescription,
-    statusText: staleCount ? 'Review' : 'Current',
-    statusKind: staleCount ? 'Needs Review' : 'Ready',
+    description: summary.counts.vaultItems ? `${staleDescription} ${deadlines}` : staleDescription,
+    statusText: notice ? unavailable : staleCount ? 'Review' : 'Current',
+    statusKind: notice || staleCount ? 'Needs Review' : 'Ready',
     action: staleCount && staleTarget ? {
       label: 'Resolve',
       title: `Open ${staleTarget.walletName || 'Vault Item'} to review verification`,
@@ -385,8 +396,8 @@ function renderMaintenanceSnapshot(area, summary, device = {}) {
   appendMaintenanceRow(list, {
     title: 'Recovery coverage',
     description: coverageDescription,
-    statusText: total ? (coverageComplete ? 'Complete' : 'Review') : 'No Items',
-    statusKind: total ? (coverageComplete ? 'Ready' : 'Needs Review') : 'Ready',
+    statusText: notice ? unavailable : coverageComplete ? 'Complete' : 'Review',
+    statusKind: !notice && coverageComplete ? 'Ready' : 'Needs Review',
     action: total && !coverageComplete && coverageTarget ? {
       label: 'Resolve',
       title: `Open ${coverageTarget.walletName || 'Vault Item'} to improve recovery coverage`,
@@ -480,15 +491,18 @@ function renderSimulatorResult(host, simulation, options = {}) {
 }
 
 function renderRecoverySimulator(area, summary, device = {}) {
+  const notice = inventoryNotice(summary);
   const section = makeSection(
     'What Happens If…',
     'recovery-simulator-section',
-    'Open a scenario below to see how your current recovery documentation would hold up. SafeLedger evaluates only local, aggregate recovery evidence—this is a planning check, not a guarantee.'
+    notice ? 'Only the backup scenario is available until SafeLedger can assess a complete inventory.'
+      : 'Open a scenario below to see how your current recovery documentation would hold up. SafeLedger evaluates only local, aggregate recovery evidence—this is a planning check, not a guarantee.'
   );
   const accordion = document.createElement('div');
   accordion.className = 'recovery-simulator-accordion-list';
 
   for (const scenario of recoverySimulator.SCENARIOS) {
+    if (notice && scenario.id !== 'safeledger-device-lost') continue;
     const details = document.createElement('details');
     details.className = 'recovery-simulator-accordion';
     const summaryRow = document.createElement('summary');
@@ -588,15 +602,17 @@ function render(summary, device = {}, intelligence = null) {
   intro.textContent = 'Your local Recovery Command Center: inventory, recovery readiness, scenario planning, backups, and recovery intelligence—all calculated from encrypted SafeLedger data on this device.';
   headingWrap.appendChild(heading);
   headingWrap.appendChild(intro);
-  const ring = makeReadinessRing(summary.readinessPercent);
+  const notice = inventoryNotice(summary);
+  const ring = notice ? null : makeReadinessRing(summary.readinessPercent);
   header.appendChild(headingWrap);
-  header.appendChild(ring.wrap);
+  if (ring) header.appendChild(ring.wrap);
   area.appendChild(header);
 
   if (summary.profileReadErrors) {
     const warning = document.createElement('p');
     warning.className = 'alert alert-warning dashboard-warning';
-    warning.textContent = `${summary.profileReadErrors} profile${summary.profileReadErrors === 1 ? '' : 's'} could not be authenticated/read for this overview.`;
+    warning.setAttribute('role', 'status');
+    warning.textContent = `Partial inventory. SafeLedger could not read ${quantity(summary.profileReadErrors, 'Profile')}. Item counts and checks cover readable Profiles only.`;
     area.appendChild(warning);
   }
 
@@ -605,17 +621,17 @@ function render(summary, device = {}, intelligence = null) {
   renderRecoveryHealth(area, summary);
   renderMaintenanceSnapshot(area, summary, device);
   renderRecoverySimulator(area, summary, device);
-  if (intelligence) recoveryIntelligenceUi.renderIntelligence(area, intelligence);
+  if (intelligence) recoveryIntelligenceUi.renderIntelligence(area, { ...intelligence, inventoryNotice: notice });
 
   const attention = makeSection('Recovery Needs Attention', 'recovery-needs-attention-section', 'Vault Items that are not fully recovery-ready appear here with their readiness score and most important gaps. Choose Resolve to open the Vault Item that needs work.');
-  appendWalletList(attention, summary.needsAttention || [], 'Everything documented is currently ready.', false, true);
+  appendWalletList(attention, summary.needsAttention || [], notice || 'Everything documented is currently ready.', false, true);
   area.appendChild(attention);
 
   const recent = makeSection('Recently Verified');
-  appendWalletList(recent, summary.recentlyVerified || [], 'No Vault Item recovery plans have been verified yet.', true, true);
+  appendWalletList(recent, summary.recentlyVerified || [], 'No valid verification dates are available.', true, true);
   area.appendChild(recent);
 
-  motion.animateReadiness(ring.progress, summary.readinessPercent);
+  if (ring) motion.animateReadiness(ring.progress, summary.readinessPercent);
   motion.dashboardEntrance(area);
 }
 
