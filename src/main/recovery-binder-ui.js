@@ -3,6 +3,7 @@
 const QRCode = require('qrcode');
 const detailActions = require('./detail-actions');
 const recoveryBinder = require('./recovery-binder');
+const { printInFrame } = require('./security-ui');
 
 const OPTION_DEFINITIONS = Object.freeze([
   ['includePublicAddresses', 'Include public addresses', 'Useful for identification, but public addresses can reveal wallet activity when shared.'],
@@ -64,8 +65,9 @@ function addPrintStyles(doc) {
     th{width:190px;background:#f3f5f8}.asset{margin:12px 0 16px;padding-left:12px;border-left:3px solid #d8dee8}
     .qr-print-wrap{margin-top:9px;display:flex;align-items:flex-start;gap:8px}.qr-print{width:118px;height:118px;padding:4px;background:#fff;border:1px solid #c7ced8;object-fit:contain}
     .qr-print-label{max-width:180px;color:#596579;font-size:11px;line-height:1.35}
-    .empty{color:#667085;font-style:italic}.print-actions{margin-top:20px}.print-actions button{padding:8px 14px}
-    @media print{.print-actions{display:none}body{padding:0}.wallet-section{break-inside:avoid-page}.qr-print-wrap{break-inside:avoid}}
+    td{white-space:pre-wrap;overflow-wrap:anywhere}
+    .empty{color:#667085;font-style:italic}
+    @media print{body{padding:0}.wallet-section{break-inside:avoid-page}.qr-print-wrap{break-inside:avoid}}
   `;
   doc.head.appendChild(style);
 }
@@ -118,14 +120,8 @@ async function appendTable(doc, parent, fields) {
   parent.appendChild(table);
 }
 
-async function printBinder(binder, options = {}) {
-  const popup = window.open('', '_blank', 'width=900,height=900');
-  if (!popup) return alert('Unable to open print window.');
-
-  const doc = popup.document;
+async function renderBinder(doc, binder) {
   doc.title = binder.title;
-  doc.head.innerHTML = '';
-  doc.body.innerHTML = '';
   const meta = doc.createElement('meta');
   meta.setAttribute('charset', 'utf-8');
   doc.head.appendChild(meta);
@@ -162,16 +158,10 @@ async function printBinder(binder, options = {}) {
     }
     doc.body.appendChild(walletSection);
   }
+}
 
-  const actions = doc.createElement('div');
-  actions.className = 'print-actions';
-  const printButton = doc.createElement('button');
-  printButton.type = 'button';
-  printButton.textContent = options.printButtonText || 'Print Recovery Binder';
-  printButton.addEventListener('click', () => popup.print());
-  actions.appendChild(printButton);
-  doc.body.appendChild(actions);
-  return popup;
+function printBinder(binder, sourceButton) {
+  return printInFrame(doc => renderBinder(doc, binder), sourceButton);
 }
 
 async function fetchBinder(profile, options, recordActivity = false) {
@@ -241,9 +231,9 @@ async function show(params = {}) {
     if (button) button.disabled = true;
     try {
       const binder = await fetchBinder(params.profile, options, true);
-      await printBinder(binder);
+      await printBinder(binder, button);
     } catch (err) {
-      alert(err && err.message ? err.message : 'Unable to prepare the Recovery Binder.');
+      if (!button || button.isConnected) alert(err && err.message ? err.message : 'Unable to prepare the Recovery Binder.');
     } finally {
       if (button) button.disabled = false;
     }

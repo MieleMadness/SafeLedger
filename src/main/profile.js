@@ -1,7 +1,6 @@
 'use strict';
 
 const services = require('./renderer-services');
-const status = require('./status');
 const detailActions = require('./detail-actions');
 const editFormUi = require('./edit-form-ui');
 const securityUi = require('./security-ui');
@@ -78,15 +77,11 @@ function listProfiles(params) {
     const li = document.createElement('li');
     const link = document.createElement('a');
     link.href = '#';
+    if (params.vaultList.vaultSelected === index) link.setAttribute('aria-current', 'true');
     link.addEventListener('click', (event) => {
       event.preventDefault();
       if (params.saving.state) return alert('Please wait for processing to complete');
-      params.saving.state = true;
-      status.loadStatus();
-      params.vaultList.vaultSelected = index;
-      showProfileDetail({ vaultList: params.vaultList, profile: item, saving: params.saving, onResult: params.onResult });
-      listProfiles(params);
-      services.deliver(services.readProfile(item.file), params.onResult, 'Unable to load Profile.');
+      params.onSelect(index);
     });
     const row = document.createElement('span');
     row.className = 'profile-list-row';
@@ -196,15 +191,14 @@ function createEditProfile(params) {
     if (params.saving.state) return alert('Please wait for processing to complete');
     const name = String(inputName.value || '').trim();
     if (!name) { if (button) button.disabled = false; return; }
+    if (!customFieldEditor.validate()) return;
     const selectedSetup = setupControls ? setupControls.getSetup() : null;
     if (selectedSetup && selectedSetup.mode === 'templates' && !selectedSetup.walletNames.length) { if (button) button.disabled = false; return alert('Choose at least one wallet template or select Blank Profile.'); }
-    if (button) button.disabled = true;
-    const nextProfile = profile || { created: Date() };
+    const nextProfile = profile ? { ...profile } : { created: Date() };
     nextProfile.name = name; nextProfile.profileIcon = iconPicker.getSelection(); nextProfile.notes = inputNotes.value; nextProfile.customFields = customFieldEditor.getFields(); if (profile) nextProfile.modified = Date();
-    params.saving.state = true; status.loadStatus();
-    const payload = { action: profile ? 'modify' : 'create', vault: nextProfile, vaultList: params.vaultList };
+    const payload = { action: profile ? 'modify' : 'create', vault: nextProfile };
     if (!profile) payload.profileSetup = selectedSetup;
-    services.deliver(services.saveProfile(payload), params.onResult, 'Unable to save Profile.');
+    services.submitChange(params, button, () => services.saveProfile(payload), 'Unable to save Profile.');
   };
   form.addEventListener('submit', (event) => { event.preventDefault(); saveProfile(null); });
   const actions = [];
@@ -215,10 +209,8 @@ function createEditProfile(params) {
 
 function togglePinned(params, button) {
   if (params.saving.state) return alert('Please wait for processing to complete');
-  params.profile.pinned = params.profile.pinned !== true; params.profile.modified = Date(); params.saving.state = true;
-  if (button) button.disabled = true;
-  status.loadStatus();
-  services.deliver(services.saveProfile({ action: 'modify', vault: params.profile, vaultList: params.vaultList }), params.onResult, 'Unable to update Profile.');
+  const vault = { ...params.profile, pinned: params.profile.pinned !== true };
+  services.submitChange(params, button, () => services.saveProfile({ action: 'modify', vault }), 'Unable to update Profile.');
 }
 
 function appendProfileNotes(area, profile) {
@@ -260,11 +252,8 @@ function confirmDelete(params) {
   const note = document.createElement('p'); note.textContent = 'Use the red trash icon below to permanently delete this profile and its encrypted vault file.'; area.appendChild(note);
   detailActions.set([
     { icon: 'fa-times', title: 'Cancel delete profile', className: 'detail-action-cancel', onClick: () => showProfileDetail(params) },
-    { icon: 'fa-trash', title: 'Confirm delete profile', className: 'detail-action-delete', onClick: () => {
-      const index = params.vaultList.vaultSelected; if (index == null || index < 0) return;
-      params.vaultList.vaults.splice(index, 1); params.vaultList.vaultSelected = null; params.saving.state = true; status.loadStatus();
-      services.deliver(services.deleteProfile({ action: 'delete', vaultList: params.vaultList, fileName: profile.file }), params.onResult, 'Unable to delete Profile.');
-      area.innerHTML = ''; detailActions.clear();
+    { icon: 'fa-trash', title: 'Confirm delete profile', className: 'detail-action-delete', onClick: (_event, button) => {
+      services.submitChange(params, button, () => services.deleteProfile({ fileName: profile.file }), 'Unable to delete Profile.');
     } }
   ]);
 }

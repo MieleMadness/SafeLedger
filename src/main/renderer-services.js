@@ -33,6 +33,20 @@ async function deliver(promise, onResult, fallback) {
   return result;
 }
 
+// Build the command inside the promise so validation failures follow the same
+// retry path as a rejected write. Only the main-process reply updates the view.
+async function submitChange(params, button, send, fallback) {
+  if (params.saving.state) return;
+  params.saving.state = true;
+  if (button) button.disabled = true;
+  try {
+    return await deliver(Promise.resolve().then(send), params.onResult, fallback);
+  } finally {
+    params.saving.state = false;
+    if (button && button.isConnected) button.disabled = false;
+  }
+}
+
 const initializeSystem = () => required('initSystem')();
 const readProfile = (file, type = 'vault-read') => required('readVault')({ type, file });
 const loadVaultList = () => required('readVaultListInit')();
@@ -83,6 +97,7 @@ function onShowSettings(callback) {
 }
 
 module.exports = {
+  submitChange,
   initializeSystem,
   readProfile,
   loadVaultList,

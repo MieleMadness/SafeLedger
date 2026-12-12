@@ -3,7 +3,6 @@
 */
 
 const services = require('./renderer-services');
-const statusMgr = require('./status');
 const securityUi = require('./security-ui');
 const walletCatalog = require('./wallet-catalog');
 const tokenIcons = require('./token-icons');
@@ -152,14 +151,19 @@ const renderRecords = (params) => {
 
     const li = document.createElement('LI');
     const href = document.createElement('A');
+    href.href = '#';
     href.addEventListener('click', (e) => {
       e.preventDefault();
       if (params.saving.state) return alert('Please wait for processing to complete');
       params.vaultData.recordSelected = i;
       renderRecordDetail({ vaultData: params.vaultData, record: coin, saving: params.saving, onResult: params.onResult });
       renderRecords(params);
+      recordArea.querySelector('a[aria-current]')?.focus();
     });
-    if (params.vaultData.recordSelected == i) href.className = 'item-selected';
+    if (params.vaultData.recordSelected === i) {
+      href.className = 'item-selected';
+      href.setAttribute('aria-current', 'true');
+    }
 
     const row = document.createElement('span');
     row.className = 'coin-list-row';
@@ -219,8 +223,7 @@ const createEditRecord = (params) => {
   const saveRecord = (button) => {
     if (params.saving.state) return alert('Please wait for processing to complete');
     if (!inputName.value) { if (button) button.disabled = false; return; }
-    if (button) button.disabled = true;
-
+    if (!customFieldEditor.validate()) return;
     const submittedVaultData = cloneValue(params.vaultData);
     const groupIndex = Number(submittedVaultData && submittedVaultData.groupSelected);
     const submittedGroup = Number.isInteger(groupIndex) && submittedVaultData.groups ? submittedVaultData.groups[groupIndex] : null;
@@ -268,9 +271,7 @@ const createEditRecord = (params) => {
       submittedVaultData.recordSelected = records.length - 1;
     }
 
-    params.saving.state = true;
-    statusMgr.loadStatus();
-    services.deliver(
+    services.submitChange(params, button, () =>
       services.saveAsset({
         action: originalRecord ? 'modify' : 'create',
         vaultData: submittedVaultData,
@@ -278,7 +279,6 @@ const createEditRecord = (params) => {
         originalGroup,
         duplicateConfirmed
       }),
-      params.onResult,
       'Unable to save Asset.'
     );
   };
@@ -305,12 +305,8 @@ function persistRecordUpdate(params, updates, button) {
   const nextRecord = Object.assign({}, originalRecord, updates || {}, { modified: Date() });
   records[recordIndex] = nextRecord;
   submittedVaultData.recordSelected = recordIndex;
-  params.saving.state = true;
-  if (button) button.disabled = true;
-  statusMgr.loadStatus();
-  services.deliver(
+  services.submitChange(params, button, () =>
     services.saveAsset({ action: 'modify', vaultData: submittedVaultData, originalRecord, originalGroup, duplicateConfirmed: false }),
-    params.onResult,
     'Unable to update Asset.'
   );
 }
@@ -376,20 +372,13 @@ const confirmDelete = (params) => {
   const note = document.createElement('p'); note.textContent = 'Use the red trash icon below to permanently delete this asset from the wallet.'; area.appendChild(note);
   detailActions.set([
     { icon: 'fa-times', title: 'Cancel delete asset', className: 'detail-action-cancel', onClick: () => renderRecordDetail(params) },
-    { icon: 'fa-trash', title: 'Confirm delete asset', className: 'detail-action-delete', onClick: () => {
-      const originalGroup = cloneValue(params.vaultData.groups[params.vaultData.groupSelected]);
-      const originalRecord = cloneValue(params.vaultData.groups[params.vaultData.groupSelected].records[params.vaultData.recordSelected]);
-      params.vaultData.groups[params.vaultData.groupSelected].records.splice(params.vaultData.recordSelected, 1);
-      params.vaultData.recordSelected = null;
-      params.saving.state = true;
-      statusMgr.loadStatus();
-      services.deliver(
+    { icon: 'fa-trash', title: 'Confirm delete asset', className: 'detail-action-delete', onClick: (_event, button) => {
+      const originalGroup = params.vaultData.groups[params.vaultData.groupSelected];
+      const originalRecord = params.record;
+      services.submitChange(params, button, () =>
         services.saveAsset({ action: 'delete', vaultData: params.vaultData, originalGroup, originalRecord }),
-        params.onResult,
         'Unable to delete Asset.'
       );
-      area.innerHTML = '';
-      detailActions.clear();
     } }
   ]);
 };

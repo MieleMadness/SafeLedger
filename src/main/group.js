@@ -3,9 +3,7 @@
 */
 
 const services = require('./renderer-services');
-const statusMgr = require('./status');
 const record = require('./record');
-const utils = require('./utils');
 const securityUi = require('./security-ui');
 const walletCatalog = require('./wallet-catalog');
 const detailActions = require('./detail-actions');
@@ -107,20 +105,19 @@ function appendVaultItemHeader(area, group, category = getWalletCategory(group))
   return header;
 }
 
+function submitGroup(params, group, button, activityEvent) {
+  const groups = params.vaultData.groups.slice();
+  const groupSelected = params.group ? params.vaultData.groupSelected : groups.length;
+  groups[groupSelected] = group;
+  const vaultData = { ...params.vaultData, groups, groupSelected };
+  services.submitChange(params, button, () => services.saveVaultItem({
+    type: params.group ? 'group-modify' : 'group-create',
+    vaultData, originalGroup: params.group || null, activityEvent
+  }), 'Unable to save Vault Item.');
+}
+
 function persistWalletUpdate(params, updates, button, activityEvent) {
-  if (params.saving.state) return alert('Please wait for processing to complete');
-  const originalGroup = JSON.parse(JSON.stringify(params.group));
-  Object.assign(params.group, updates || {});
-  params.group.modified = Date();
-  params.vaultData.groups[params.vaultData.groupSelected] = params.group;
-  params.saving.state = true;
-  if (button) button.disabled = true;
-  statusMgr.loadStatus();
-  services.deliver(
-    services.saveVaultItem({ type: 'group-modify', vaultData: params.vaultData, originalGroup, activityEvent }),
-    params.onResult,
-    'Unable to update Vault Item.'
-  );
+  submitGroup(params, { ...params.group, ...updates }, button, activityEvent);
 }
 
 function renderReadinessCard(area, params) {
@@ -245,6 +242,7 @@ const renderGroups = (params) => {
 
     const li = document.createElement('LI');
     const href = document.createElement('A');
+    href.href = '#';
     href.title = visibleName;
     href.setAttribute('aria-label', visibleName);
     href.addEventListener('click', (e) => {
@@ -256,8 +254,12 @@ const renderGroups = (params) => {
       renderGroupDetail(next);
       renderGroups({ vaultData: params.vaultData, saving: params.saving, onResult: params.onResult });
       record.listRecords({ vaultData: params.vaultData, saving: params.saving, onResult: params.onResult });
+      groupArea.querySelector('a[aria-current]')?.focus();
     });
-    if (params.vaultData.groupSelected == i) href.className = 'item-selected';
+    if (params.vaultData.groupSelected === i) {
+      href.className = 'item-selected';
+      href.setAttribute('aria-current', 'true');
+    }
 
     const icon = vaultItemPresentation.createIconElement(current);
     href.appendChild(icon);
@@ -354,10 +356,8 @@ const createEditGroup = (params) => {
       if (button) button.disabled = false;
       return;
     }
-    if (button) button.disabled = true;
-
-    const originalGroup = params.group ? JSON.parse(JSON.stringify(params.group)) : null;
-    const g = params.group || { created: Date() };
+    if (!customFieldEditor.validate()) return;
+    const g = { ...params.group };
     g.name = inputName.value;
     g.category = vaultItemPresentation.normalizeCategory(g.name, inputCategory.value);
     walletMetadata.applyEditFields(g, metadataControls);
@@ -368,23 +368,7 @@ const createEditGroup = (params) => {
     g.seedPhrase = inputSeedPhrase.value;
     g.notes = inputNotes.value;
     g.customFields = customFieldEditor.getFields();
-    if (params.group) g.modified = Date();
-
-    if (params.group) params.vaultData.groups[params.vaultData.groupSelected] = g;
-    else params.vaultData.groups.push(g);
-    params.vaultData.groups.sort(utils.compareIgnoreCase);
-    params.vaultData.groupSelected = params.vaultData.groups.indexOf(g);
-    params.saving.state = true;
-    statusMgr.loadStatus();
-    services.deliver(
-      services.saveVaultItem({
-        type: params.group ? 'group-modify' : 'group-create',
-        vaultData: params.vaultData,
-        originalGroup
-      }),
-      params.onResult,
-      'Unable to save Vault Item.'
-    );
+    submitGroup(params, g, button);
   };
 
   form.addEventListener('submit', (e) => {
@@ -489,20 +473,11 @@ const confirmDelete = (params) => {
     { icon: 'fa-times', title: 'Cancel delete vault item', className: 'detail-action-cancel', onClick: () => renderGroupDetail(params) },
     {
       icon: 'fa-trash', title: 'Confirm delete vault item', className: 'detail-action-delete',
-      onClick: () => {
-        const originalGroup = JSON.parse(JSON.stringify(params.vaultData.groups[params.vaultData.groupSelected]));
-        params.vaultData.groups.splice(params.vaultData.groupSelected, 1);
-        params.vaultData.groupSelected = null;
-        params.vaultData.recordSelected = null;
-        params.saving.state = true;
-        statusMgr.loadStatus();
-        services.deliver(
+      onClick: (_event, button) => {
+        const originalGroup = params.group;
+        services.submitChange(params, button, () =>
           services.saveVaultItem({ type: 'group-delete', vaultData: params.vaultData, originalGroup }),
-          params.onResult,
-          'Unable to delete Vault Item.'
-        );
-        area.innerHTML = '';
-        detailActions.clear();
+          'Unable to delete Vault Item.');
       }
     }
   ]);

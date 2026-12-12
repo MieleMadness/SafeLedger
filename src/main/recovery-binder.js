@@ -32,8 +32,8 @@ function normalizeOptions(options = {}) {
 }
 
 function pushField(fields, label, value, fieldOptions = {}) {
-  const rendered = typeof value === 'boolean' ? (value ? 'Yes' : 'No') : text(value);
-  if (!rendered) return;
+  const rendered = typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value ?? '');
+  if (!rendered.trim()) return;
   const field = { label, value: rendered };
   if (fieldOptions.qr === true) field.qr = true;
   fields.push(field);
@@ -54,7 +54,7 @@ function buildAsset(record = {}, options = {}) {
   if (options.includePublicAddresses) {
     pushField(fields, 'Public address', record.publicAddress, { qr: options.includeQrCodes });
   }
-  if (options.includeBalances) {
+  if (options.includeBalances && text(record.manualBalance)) {
     pushField(fields, 'Balance', record.manualBalance);
     pushField(fields, 'Balance updated', record.balanceUpdated);
   }

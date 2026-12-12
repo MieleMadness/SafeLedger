@@ -1,6 +1,216 @@
 'use strict';
 
 const path = require('path');
+
+// Run the real renderer actions in Chromium. Only the native print dialog and
+// data service are replaced so CI never sends anything to a printer.
+async function checkRecoveryPrinting(root) {
+  const assert = require('assert');
+  const binder = require(root + '/recovery-binder');
+  const ui = require(root + '/recovery-binder-ui');
+  const emergency = require(root + '/emergency-package-ui');
+  const profile = { name: 'Example', file: 'fixture.json', notes: '  Line one\nLine two  ' };
+  const data = { groups: [{ name: 'Demo', records: [{ name: 'Example', publicAddress: 'Example address' }] }] };
+  const jobs = [];
+  const errors = [];
+  let fail = false;
+  const append = document.body.appendChild;
+  const original = { alert: window.alert, confirm: window.confirm, api: window.safeLedgerApi };
+  document.body.appendChild = function (child) {
+    append.call(this, child);
+    if (child.tagName === 'IFRAME') child.contentWindow.print = () => {
+      if (fail) throw new Error('Simulated printing failure');
+      const doc = child.contentDocument;
+      jobs.push({ title: doc.title, text: doc.body.textContent, images: [...doc.images].filter(img => img.naturalWidth).length });
+    };
+    return child;
+  };
+  const result = options => ({ ok: true, binder: binder.buildBinder(profile, data, options) });
+  window.alert = message => errors.push(message);
+  window.safeLedgerApi = { getRecoveryBinder: async (_, options) => result(options) };
+  try {
+    for (const flow of [ui, emergency]) {
+      await flow.show({ profile });
+      const button = document.querySelector('.detail-action-print');
+      const run = async () => {
+        button.click();
+        for (let i = 0; button.disabled && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 10));
+        assert(!button.disabled && !document.querySelector('iframe'));
+      };
+      const before = jobs.length;
+      await run();
+      assert.strictEqual(jobs.length, before + 1);
+      assert(!jobs.at(-1).text.includes('Line one'));
+      assert(jobs.at(-1).title.includes(flow === ui ? 'Recovery Binder' : 'Emergency Recovery Package'));
+      for (const key of ['includeNotes', 'includePublicAddresses', 'includeQrCodes']) {
+        document.querySelector('[data-option="' + key + '"]').checked = true;
+      }
+      window.confirm = () => false;
+      await run();
+      assert.strictEqual(jobs.length, before + 1);
+      window.confirm = () => true;
+      fail = true;
+      await run();
+      assert.strictEqual(errors.pop(), 'Simulated printing failure');
+      fail = false;
+      await run();
+      assert.strictEqual(jobs.length, before + 2);
+      assert(jobs.at(-1).text.includes(profile.notes));
+      assert.strictEqual(jobs.at(-1).images, 1);
+      button.remove();
+      await ui.printBinder(result({}).binder, button);
+      assert.strictEqual(jobs.length, before + 2);
+    }
+    assert.strictEqual(errors.length, 0);
+  } finally {
+    document.body.appendChild = append;
+    window.confirm = original.confirm;
+    window.alert = original.alert;
+    window.safeLedgerApi = original.api;
+  }
+}
+
+function checkCustomFields(root) {
+  const assert = require('assert');
+  const { createEditor } = require(root + '/custom-fields-ui');
+  const area = document.getElementById('detailArea');
+  area.replaceChildren();
+  const editor = createEditor(area, [{ label: 'Example', value: 'Demo' }]);
+  const select = area.querySelector('select');
+  const change = type => {
+    select.value = type;
+    select.dispatchEvent(new Event('change'));
+  };
+  for (const type of ['number', 'date']) {
+    change(type);
+    assert.strictEqual(select.value, 'text');
+    assert.strictEqual(editor.getFields()[0].value, 'Demo');
+  }
+  change('multiline');
+  area.querySelector('textarea').value = 'Example\nExample';
+  change('text');
+  assert.strictEqual(select.value, 'multiline');
+  assert.strictEqual(editor.getFields()[0].value, 'Example\nExample');
+  const label = area.querySelector('.custom-field-label-control input');
+  label.value = '  ';
+  assert.strictEqual(editor.validate(), false);
+  label.value = 'Description';
+  assert(editor.validate());
+  for (const control of area.querySelectorAll('input,select,textarea')) assert(control.labels.length);
+  for (const count of [48, 49, 50]) {
+    area.replaceChildren();
+    const fields = Array.from({length: count}, (_, i) => ({label: 'Field ' + i, value: 'Example'}));
+    const full = createEditor(area, fields);
+    for (const name of ['Network', 'Contract address']) full.lockFixedField({label: name, type: 'text'});
+    assert.strictEqual(full.getFields().filter(field => field.value).length, count);
+    const add = area.querySelector('.custom-field-add');
+    assert(add.disabled);
+    for (let i = 48; i < count; i++) area.querySelector('.custom-field-remove').click();
+    assert.strictEqual(area.querySelectorAll('.asset-identity-field').length, 2);
+    area.querySelector('.custom-field-remove').click();
+    assert(!add.disabled);
+  }
+}
+
+async function checkWorkspaceChanges(root) {
+  const assert = require('assert');
+  const find = selector => document.querySelector(selector);
+  document.body.insertAdjacentHTML('beforeend', '<div id="vaultArea"></div><div id="groupArea"></div>' +
+    '<div id="recordArea"></div><div id="statusArea"></div><input id="recordSearch"><button id="recordSearchClear"></button>');
+  const list = { vaults: [{name: 'A', file: 'zvault-0.json'}, {name: 'B', file: 'zvault-1.json'}] };
+  const data = {file: list.vaults[0].file, groups: [{name: 'Demo', category: 'Other Wallet',
+    records: [{name: 'Example', symbol: 'AAA'}]}]};
+  const failure = {status: 'ERROR', statusMsg: 'Simulated failure'};
+  const ok = {type: 'vault-read', status: 'SUCCESS', vaultData: data};
+  const writes = [];
+  let reply = failure;
+  const write = async command => { writes.push(command); return reply; };
+  window.safeLedgerApi = {
+    onLockoutDestroy() {}, onSecuritySessionLocked() {}, onShowSettings() {},
+    readVault: async () => failure, processGroup: write, processRecord: write,
+    processVaultList: write, deleteVault: write
+  };
+  const renderer = require(root + '/renderer')._test;
+  const state = require(root + '/renderer-state').state;
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const target = {type: 'asset', profileFile: list.vaults[1].file, walletIndex: 0, recordIndex: 0};
+  await renderer.handleResult({type: 'vaultlist-init', vaultList: list});
+  assert.strictEqual(renderer.selectedProfile(), null);
+  assert.strictEqual(find('#vaultArea').querySelectorAll('a').length, 2);
+  window.safeLedgerApi.readVault = async () => ok;
+  find('#vaultArea a').click();
+  await tick();
+  assert.strictEqual(renderer.selectedProfile().file, data.file);
+  window.safeLedgerApi.readVault = async () => failure;
+  await renderer.navigateGlobalResult(target);
+  assert.strictEqual(state.vaultData, null);
+  assert.strictEqual(renderer.selectedProfile(), null);
+  assert(!find('#groupArea a') && !find('#recordArea a'));
+  let finish;
+  window.safeLedgerApi.readVault = () => new Promise(resolve => { finish = resolve; });
+  const old = renderer.navigateGlobalResult(target);
+  window.safeLedgerApi.readVault = async () => ok;
+  find('#recordSearch').value = 'hidden';
+  await renderer.navigateGlobalResult({type: 'profile', profileFile: data.file});
+  finish({...ok, vaultData: {...data, file: target.profileFile}});
+  await old;
+  assert.strictEqual(state.vaultData.file, data.file);
+  assert.strictEqual(state.vaultData.groupSelected, null);
+  assert.strictEqual(find('#recordSearch').value, '');
+  for (const area of ['groupArea', 'recordArea']) {
+    const row = find('#' + area + ' a');
+    row.focus();
+    assert.strictEqual(document.activeElement, row);
+    row.click();
+    assert.strictEqual(document.activeElement, find('#' + area + ' a[aria-current]'));
+  }
+  renderer.setupSearchClear('recordSearch', 'recordSearchClear', 'asset');
+  find('#recordSearch').value = 'absent';
+  find('#recordSearch').dispatchEvent(new Event('input'));
+  assert(!find('#recordArea a'));
+  find('#recordSearchClear').click();
+  assert(find('#recordArea a'));
+
+  const snapshot = JSON.stringify([list, data]);
+  const params = {saving: state.saving, onResult: renderer.handleResult, vaultData: data, vaultList: list};
+  const checkFailure = async button => {
+    const before = writes.length;
+    button.click();
+    button.click();
+    await tick();
+    assert.strictEqual(writes.length, before + 1);
+    assert(button.isConnected && !button.disabled && !state.saving.state);
+    assert(JSON.stringify([list, data]) === snapshot, 'Rejected write changed workspace');
+  };
+  const group = require(root + '/group');
+  const record = require(root + '/record');
+  const profile = require(root + '/profile');
+  group.createGroup(params);
+  find('#inputName').value = 'New item';
+  await checkFailure(find('.detail-action-save'));
+  assert.strictEqual(find('#inputName').value, 'New item');
+  for (const show of [
+    () => profile.showProfileDetail({...params, profile: list.vaults[0]}),
+    () => group.showGroupDetail({...params, group: data.groups[0]}),
+    () => record.showRecordDetail({...params, record: data.groups[0].records[0]})
+  ]) {
+    show();
+    await checkFailure(find('.detail-action-pin'));
+    find('#detailActionArea button[title^="Edit "]').click();
+    find('#inputName').value = 'Edited';
+    await checkFailure(find('.detail-action-save'));
+    show();
+    find('.detail-action-delete').click();
+    await checkFailure(find('.detail-action-delete'));
+  }
+  reply = {status: 'DELETED', type: 'record', vaultData: {...data, recordSelected: null,
+    groups: [{...data.groups[0], records: []}]}};
+  find('.detail-action-delete').click();
+  await tick();
+  assert.strictEqual(state.vaultData.groups[0].records.length, 0);
+  assert(find('[title="Edit vault item"]'));
+}
+
 if (!process.versions.electron) {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -14,6 +224,7 @@ if (!process.versions.electron) {
   app.whenReady().then(async () => {
     const win = new BrowserWindow({width: 1100, height: 760, show: false,
       webPreferences: {nodeIntegration: true, contextIsolation: false}});
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     try {
       await win.loadFile(path.join(__dirname, 'global-search-fixture.html'));
       console.log(await win.webContents.executeJavaScript(`(async () => {
@@ -56,6 +267,11 @@ if (!process.versions.electron) {
         assert(area.textContent.includes('No security activity'));
         return 'PASS Chromium detail views: delayed success/failure cannot replace navigation or lock screens; latest history wins; filters expose their state.';
       })()`));
+      for (const check of [checkRecoveryPrinting, checkCustomFields, checkWorkspaceChanges]) {
+        const root = JSON.stringify(path.join(__dirname, '../src/main'));
+        await win.webContents.executeJavaScript(`(${check})(${root})`);
+        console.log('PASS Chromium ' + check.name);
+      }
       if (process.env.SAFELEDGER_UI_CAPTURE_DIR) {
         const fs = require('fs');
         fs.mkdirSync(process.env.SAFELEDGER_UI_CAPTURE_DIR, {recursive: true});
