@@ -1,5 +1,7 @@
 'use strict';
 
+const { MIN_QUERY_LENGTH, MAX_QUERY_LENGTH } = require('./global-search');
+
 let configured = false;
 let params = {};
 let overlay = null;
@@ -34,13 +36,27 @@ function resultKind(type) {
   return type === 'wallet' ? 'VAULT ITEM' : String(type || '').toUpperCase();
 }
 
-function renderResults(host, results, query) {
+function renderResults(host, results, query, page = {}, retry) {
   host.innerHTML = '';
+  const unavailable = page.profileReadErrors || 0;
+  if (unavailable || page.hasMore) {
+    const notice = appendText(host, 'div', 'global-search-notice', '');
+    if (unavailable) {
+      appendText(notice, 'span', '', `Incomplete results. SafeLedger could not read ${unavailable} Profile${unavailable === 1 ? '' : 's'}.`);
+      if (retry) {
+        const button = appendText(notice, 'button', 'global-search-retry', 'Retry search');
+        button.type = 'button';
+        button.addEventListener('click', retry);
+      }
+    }
+    if (page.hasMore) appendText(notice, 'span', '', `Showing the first ${results.length} matches. Refine your search to see others.`);
+  }
   if (!results.length) {
     const empty = document.createElement('div');
     empty.className = 'global-search-empty';
     appendText(empty, 'i', 'fa fa-search', '');
-    appendText(empty, 'strong', '', query.length < 2 ? 'Type at least 2 characters' : 'No matching items');
+    appendText(empty, 'strong', '', query.length < MIN_QUERY_LENGTH ? `Type at least ${MIN_QUERY_LENGTH} characters`
+      : unavailable ? 'No matches in readable Profiles' : 'No matching items');
     appendText(empty, 'span', '', 'Global Search excludes secret and recovery-detail values.');
     host.appendChild(empty);
     return;
@@ -86,13 +102,20 @@ function renderResults(host, results, query) {
 async function runSearch(input, host) {
   const query = String(input.value || '').trim();
   const token = ++requestToken;
-  if (query.length < 2) return renderResults(host, [], query);
+  if (query.length < MIN_QUERY_LENGTH) return renderResults(host, [], query);
+  if (query.length > MAX_QUERY_LENGTH) {
+    host.innerHTML = '';
+    return appendText(host, 'div', 'global-search-error', `Shorten your search to ${MAX_QUERY_LENGTH} characters or fewer.`);
+  }
   host.innerHTML = '<div class="global-search-loading"><i class="fa fa-refresh fa-spin"></i> Searching encrypted vaults locally…</div>';
   try {
     const response = await window.safeLedgerApi.globalSearch(query);
     if (token !== requestToken || !overlay) return;
     if (!response || response.ok !== true) throw new Error(response && response.message || 'Search unavailable.');
-    renderResults(host, Array.isArray(response.results) ? response.results : [], query);
+    renderResults(host, Array.isArray(response.results) ? response.results : [], query, response, () => {
+      input.focus();
+      runSearch(input, host);
+    });
   } catch (err) {
     if (token !== requestToken || !overlay) return;
     host.innerHTML = '';
@@ -121,7 +144,8 @@ function open() {
   header.className = 'global-search-header';
   const heading = document.createElement('div');
   appendText(heading, 'h2', '', 'Global Search');
-  appendText(heading, 'p', '', 'Search Profiles, Vault Items, and Assets without indexing secret values.');
+  const hint = appendText(heading, 'p', '', `Search Profiles, Vault Items, and Assets using ${MIN_QUERY_LENGTH} to ${MAX_QUERY_LENGTH} characters.`);
+  hint.id = 'global-search-hint';
   header.appendChild(heading);
   const dismiss = appendText(header, 'button', 'global-search-close', 'Close');
   dismiss.type = 'button';
@@ -138,6 +162,7 @@ function open() {
   const input = document.createElement('input');
   input.type = 'search';
   input.setAttribute('aria-label', 'Search Profiles, Vault Items, and Assets');
+  input.setAttribute('aria-describedby', hint.id);
   input.className = 'form-control global-search-input';
   input.placeholder = 'Search names, tags, symbols, models, public addresses…';
   input.autocomplete = 'off';

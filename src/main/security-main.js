@@ -330,10 +330,10 @@ async function buildGlobalSearch(dataRoot, cryptoSession, query) {
       const vaultData = await robustVault.readVault(path.join(vaultDir, profile.file), key);
       entries.push({ profile, vaultData });
     } catch (_) {
-      entries.push({ profile, vaultData: { groups: [] } });
+      entries.push({ profile, readError: true });
     }
   }
-  return globalSearch.search(entries, query);
+  return globalSearch.searchPage(entries, query);
 }
 
 async function buildRecoveryBinder(dataRoot, cryptoSession, fileName, options) {
@@ -387,8 +387,11 @@ function registerIpcHandlers({ ipc, dialog, clipboard, cryptoSession, getMainWin
     assertTrustedEvent(event, getMainWindow);
     assertUnlocked(cryptoSession);
     try {
-      const results = await buildGlobalSearch(getDataRoot(), cryptoSession, String(query || '').slice(0, 120));
-      return { ok: true, results };
+      const term = String(query || '').trim();
+      if (term.length > globalSearch.MAX_QUERY_LENGTH) {
+        return { ok: false, message: `Use at most ${globalSearch.MAX_QUERY_LENGTH} characters for Global Search.` };
+      }
+      return { ok: true, ...await buildGlobalSearch(getDataRoot(), cryptoSession, term) };
     } catch (err) {
       return { ok: false, message: err && err.message ? err.message : 'Unable to search SafeLedger.' };
     }

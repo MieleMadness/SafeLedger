@@ -125,6 +125,8 @@ Use **Vault Overview** for inventory, recovery/maintenance indicators, and navig
 
 Vault Overview groups Web3 and Website Accounts under **Services**. Older combined Web3 / Website Accounts also count as services. The recovery simulator uses the same categories.
 
+**Global Search** accepts 2 to 120 characters. If more than 50 items match, refine the search to see other matches. If a Profile could not be read, choose **Retry search** to check again. Assets with identical visible names and details are numbered in inventory order so you can distinguish them without displaying addresses.
+
 **Maintenance Snapshot** reminds you to review a Vault Item after 180 days. A verified item can still show **Ready** until its verification is more than 365 days old, provided the other recovery checks pass. Missing, unreadable or future dates do not count as completed checks.
 
 If a Profile cannot be read, the overview marks the inventory as **Partial**. Item counts cover readable Profiles only. The overall score and inventory scenarios appear once SafeLedger can read every Profile and assess at least one Vault Item. The backup scenario remains available.

@@ -265,6 +265,18 @@ async function checkWorkspaceChanges(root) {
   await tick();
   assert.strictEqual(state.vaultData.groups[0].records.length, 0);
   assert(find('[title="Edit vault item"]'));
+
+  const records = ['first-contract', 'second-contract'].map(value => ({
+    name: 'Example', symbol: 'AAA', customFields: [
+      {label: 'Network', type: 'text', value: 'Polygon'}, {label: 'Contract Address', type: 'text', value}
+    ]
+  }));
+  const vaultData = {...data, groups: [{...data.groups[0], records}]};
+  const matches = require(root + '/global-search').search([{profile: list.vaults[0], vaultData}], 'AAA');
+  window.safeLedgerApi.readVault = async () => ({...ok, vaultData});
+  await renderer.navigateGlobalResult(matches[1]);
+  assert.strictEqual(state.vaultData.recordSelected, 1);
+  assert(find('#detailArea').textContent.includes('second-contract'));
 }
 
 if (!process.versions.electron) {

@@ -74,6 +74,9 @@
 .global-search-empty span { max-width: 420px; font-size: 11px; line-height: 1.45; }
 .global-search-loading, .global-search-error { padding: 26px; color: var(--sl-muted); text-align: center; font-size: 12px; }
 .global-search-error { color: var(--sl-danger); }
+.global-search-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; color: var(--sl-text); font-size: 13px; }
+.global-search-retry { padding: 6px 10px; background: var(--sl-surface-soft); color: var(--sl-text-strong); border: 1px solid var(--sl-border-strong); border-radius: var(--sl-radius-sm); cursor: pointer; }
+.global-search-retry:focus-visible { outline: 2px solid var(--sl-primary-strong); outline-offset: 2px; }
 
 .pin-indicator { margin-left: auto; color: #f2b01e; font-size: 12px; }
 .profile-list-row, .coin-list-row { width: 100%; }

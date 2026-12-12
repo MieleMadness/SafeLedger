@@ -19,72 +19,116 @@ if (!process.versions.electron) {
       webPreferences: { nodeIntegration: true, contextIsolation: false } });
     try {
       await win.loadFile(path.join(__dirname, 'global-search-fixture.html'));
-      const result = await win.webContents.executeJavaScript(`(async () => {
-        const assert = require('assert');
-        const ui = require(${JSON.stringify(path.join(__dirname, '../src/main/global-search-ui.js'))});
-        document.body.innerHTML = '<button id="opener">Open search</button>';
-        const opener = document.getElementById('opener');
-        opener.focus();
-        let selected;
-        ui.configure({ isUnlocked: () => true, onSelect: result => { selected = result; } });
-        const pending = [];
-        window.safeLedgerApi = { globalSearch: query => new Promise(resolve => pending.push({query, resolve})) };
-        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-        const input = () => document.querySelector('.global-search-input');
-        const enter = value => { input().value = value; input().dispatchEvent(new Event('input')); };
-        ui.open();
-        assert.strictEqual(getComputedStyle(document.querySelector('.global-search-overlay')).position, 'fixed', 'production CSS must load');
-        assert.strictEqual(document.activeElement, input());
-        assert(input().getAttribute('aria-label'));
-        const close = document.querySelector('.global-search-close');
-        input().dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true}));
-        assert.strictEqual(document.activeElement, close, 'Tab wraps to close when no results');
-        close.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}));
-        assert.strictEqual(document.activeElement, input(), 'Shift+Tab wraps back');
-        enter('old');
-        await wait(130);
-        assert.strictEqual(pending.length, 1);
-        enter('new');
-        pending[0].resolve({ok: true, results: [{type: 'profile', title: 'Stale result'}]});
-        await wait(0);
-        assert(!document.querySelector('.global-search-result'), 'old reply must not render during debounce');
-        await wait(130);
-        pending[1].resolve({ok: true, results: [{type: 'profile', title: 'Current result', subtitle: 'Profile'}]});
-        await wait(0);
-        assert(document.querySelector('.global-search-result').textContent.includes('Current result'));
-        assert.strictEqual(document.querySelector('.global-search-results').getAttribute('aria-live'), 'polite');
-        close.click();
-        assert.strictEqual(document.activeElement, opener, 'close restores invoking focus');
-        ui.open(); enter('cancel'); ui.close(); ui.open();
-        await wait(130);
-        assert.strictEqual(pending.length, 2, 'closed dialog must cancel debounce work');
-        enter('TKN');
-        await wait(130);
-        const assets = ['Ethereum', 'Polygon'].map((network, recordIndex) => ({
-          type: 'asset', title: 'Token', subtitle: 'TKN · ' + network + ' · Demo · Test', recordIndex
-        }));
-        pending[2].resolve({ok: true, results: assets});
-        await wait(0);
-        const rows = document.querySelectorAll('.global-search-result');
-        assert.strictEqual(rows.length, 2);
-        for (const [index, row] of rows.entries()) {
-          const meta = row.querySelector('.global-search-result-meta');
-          assert.strictEqual(meta.innerText, assets[index].subtitle);
-          assert(meta.clientWidth > 0 && meta.scrollWidth <= meta.clientWidth);
+      for (const width of [1100, 640]) {
+        win.setContentSize(width, 760);
+        const result = await win.webContents.executeJavaScript(`(async () => {
+          const assert = require('assert');
+          const ui = require(${JSON.stringify(path.join(__dirname, '../src/main/global-search-ui.js'))});
+          const search = require(${JSON.stringify(path.join(__dirname, '../src/main/global-search.js'))});
+          document.body.innerHTML = '<button id="opener">Open search</button>';
+          const opener = document.getElementById('opener');
+          opener.focus();
+          window.selected = null;
+          ui.configure({ isUnlocked: () => true, onSelect: result => { window.selected = result; } });
+          const pending = [];
+          window.safeLedgerApi = { globalSearch: query => new Promise(resolve => pending.push({query, resolve})) };
+          const until = async predicate => {
+            const start = performance.now();
+            while (!predicate()) {
+              if (performance.now() - start > 3000) throw new Error('Timed out waiting for ' + predicate);
+              await new Promise(resolve => setTimeout(resolve, 10));
+            }
+          };
+          const input = () => document.querySelector('.global-search-input');
+          const enter = value => { input().value = value; input().dispatchEvent(new Event('input')); };
+          ui.open();
+          assert.strictEqual(getComputedStyle(document.querySelector('.global-search-overlay')).position, 'fixed', 'production CSS must load');
+          assert.strictEqual(document.activeElement, input());
+          assert(input().getAttribute('aria-label'));
+          const close = document.querySelector('.global-search-close');
+          input().dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true}));
+          assert.strictEqual(document.activeElement, close, 'Tab wraps to close when no results');
+          close.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}));
+          assert.strictEqual(document.activeElement, input(), 'Shift+Tab wraps back');
+          enter('old');
+          await until(() => pending.length === 1);
+          assert.strictEqual(pending.length, 1);
+          enter('new');
+          pending[0].resolve({ok: true, results: [{type: 'profile', title: 'Stale result'}]});
+          await Promise.resolve();
+          assert(!document.querySelector('.global-search-result'), 'old reply must not render during debounce');
+          await until(() => pending.length === 2);
+          pending[1].resolve({ok: true, results: [{type: 'profile', title: 'Current result', subtitle: 'Profile'}]});
+          await until(() => document.querySelector('.global-search-result'));
+          assert(document.querySelector('.global-search-result').textContent.includes('Current result'));
+          assert.strictEqual(document.querySelector('.global-search-results').getAttribute('aria-live'), 'polite');
+          close.click();
+          assert.strictEqual(document.activeElement, opener, 'close restores invoking focus');
+          ui.open(); enter('cancel'); ui.close(); ui.open();
+          enter('x'.repeat(121));
+          await until(() => document.querySelector('.global-search-error'));
+          assert(document.querySelector('.global-search-error').textContent.includes('120'));
+          assert.strictEqual(pending.length, 2, 'closed dialogs and oversized queries must not run searches');
+          enter('TKN');
+          await until(() => pending.length === 3);
+          pending[2].resolve({ok: true, results: [], profileReadErrors: 1});
+          await until(() => document.querySelector('.global-search-retry'));
+          assert(document.querySelector('.global-search-empty').textContent.includes('readable Profiles'));
+          document.querySelector('.global-search-retry').click();
+          assert.strictEqual(document.activeElement, input());
+          await until(() => pending.length === 4);
+          assert.strictEqual(pending[3].query, 'TKN');
+          const records = ['contract-alpha', 'contract-beta'].map(value => ({
+            name: 'Token', symbol: 'TKN', customFields: [
+              { label: 'Network', type: 'text', value: 'Polygon' },
+              { label: 'Contract Address', type: 'text', value }
+            ]
+          }));
+          const entries = [{ profile: {file: 'test.json', name: 'Test'}, vaultData: {groups: [{name: 'Demo', records}]}}];
+          const page = search.searchPage(entries, 'TKN', 1);
+          pending[3].resolve({ok: true, ...page});
+          await until(() => document.querySelector('.global-search-notice'));
+          assert(document.querySelector('.global-search-notice').textContent.includes('Refine'));
+          enter('TKN');
+          await until(() => pending.length === 5);
+          const full = search.searchPage(entries, 'TKN');
+          const assets = full.results;
+          assert(!JSON.stringify(assets).includes('contract-'));
+          assert.notStrictEqual(assets[0].subtitle, assets[1].subtitle);
+          pending[4].resolve({ok: true, ...full});
+          await until(() => document.querySelectorAll('.global-search-result').length === 2);
+          const rows = document.querySelectorAll('.global-search-result');
+          assert.strictEqual(rows.length, 2);
+          for (const [index, row] of rows.entries()) {
+            const meta = row.querySelector('.global-search-result-meta');
+            assert.strictEqual(meta.innerText, assets[index].subtitle);
+            assert(meta.clientWidth > 0 && meta.scrollWidth <= meta.clientWidth);
+          }
+          const reopenedClose = document.querySelector('.global-search-close');
+          reopenedClose.focus();
+          reopenedClose.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}));
+          assert.strictEqual(document.activeElement, rows[1]);
+          rows[1].dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true}));
+          assert.strictEqual(document.activeElement, reopenedClose);
+          rows[1].focus();
+          return innerWidth;
+        })().catch(error => ({error: error.stack}))`);
+        if (result.error) throw new Error(result.error);
+        // Hidden windows cannot receive OS focus. Dispatch Enter through Chromium
+        // so the focused button receives its native keyboard activation.
+        const input = win.webContents.debugger;
+        input.attach();
+        try {
+          const key = {key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13};
+          await input.sendCommand('Input.dispatchKeyEvent', {...key, type: 'keyDown', text: '\r'});
+          await input.sendCommand('Input.dispatchKeyEvent', {...key, type: 'keyUp'});
+        } finally {
+          input.detach();
         }
-        const reopenedClose = document.querySelector('.global-search-close');
-        reopenedClose.focus();
-        reopenedClose.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}));
-        assert.strictEqual(document.activeElement, rows[1]);
-        rows[1].dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true}));
-        assert.strictEqual(document.activeElement, reopenedClose);
-        input().focus();
-        input().dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
-        assert.strictEqual(selected.recordIndex, 0);
-        assert.strictEqual(document.activeElement, opener);
-        return 'PASS Chromium search: labels, focus wrap/restore, stale response rejection, close/reopen timer cleanup.';
-      })()`);
-      console.log(result);
+        const selection = await win.webContents.executeJavaScript('({ index: window.selected?.recordIndex, focus: document.activeElement.id })');
+        require('assert').deepStrictEqual(selection, { index: 1, focus: 'opener' });
+        console.log('PASS Chromium search at width ' + result + ': partial results, query limits, duplicate selection, focus and stale replies.');
+      }
       if (process.env.SAFELEDGER_UI_CAPTURE_DIR) {
         const fs = require('fs');
         fs.mkdirSync(process.env.SAFELEDGER_UI_CAPTURE_DIR, { recursive: true });
