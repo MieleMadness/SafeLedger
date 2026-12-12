@@ -372,7 +372,7 @@ For the **current step-by-step manual**, use [docs/USER_GUIDE.md](docs/USER_GUID
 
 SafeLedger 2.6.6 uses `@web3icons/core` **4.0.55** as its pinned local Web3 icon source. `npm start`, tests, and distribution builds generate a SafeLedger-owned local manifest before the renderer is bundled. The preparation step requires at least **1,000 token icons**, at least **100 network icons**, at least **30 wallet icons**, and at least **20 exchange icons** before a build is accepted.
 
-All prepared artwork is stored as local data URLs for runtime use. Known website/service artwork is also generated locally. Icon lookup does not require a network connection.
+The development build loads individual SVGs on demand through a local manifest. Keep the generator, dependency lock and [attribution](THIRD-PARTY-NOTICES.md) in Git. The generated `src/main/assets/token-icons/` folder is ignored by Git and included in desktop packages. In a clean checkout, run `npm ci` followed by `npm run prepare:icons` to reproduce it. The generator replaces its output folder, so keep archived originals outside that folder. Icon lookup works offline.
 
 ### Standard starter wallets
 

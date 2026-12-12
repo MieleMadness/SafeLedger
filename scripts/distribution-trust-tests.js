@@ -95,6 +95,10 @@ function testLegalAndPackagingSurface() {
   assert(pkg.build.files.includes('LICENSE'));
   assert(pkg.build.files.includes('NOTICE'));
   assert(pkg.build.files.includes('THIRD-PARTY-NOTICES.md'));
+  const thirdParty = read('THIRD-PARTY-NOTICES.md');
+  assert(thirdParty.includes('`@web3icons/core` ' + pkg.devDependencies['@web3icons/core']));
+  assert(thirdParty.includes('Copyright (c) 2024 0xa3k5'));
+  assert(thirdParty.includes('Copyright (c) 2016 Roberto Huertas'));
 }
 
 function testBuildWorkflowTrustBoundary() {
