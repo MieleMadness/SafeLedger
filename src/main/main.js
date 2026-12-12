@@ -294,6 +294,12 @@ function installGuiSmokeProbe(win) {
       // Profile Search→results spacing and the icon frame in all three
       // appearance modes using the application's loaded stylesheets.
       await guiSmokeLayout.verifyProfileIconGeometry(win.webContents);
+      const id = process.env.SAFELEDGER_PORTABLE_PROBE;
+      if (!finished && app.isPackaged && process.platform === 'win32' && id) {
+        const metadata = require(path.join(app.getAppPath(), 'package.json'));
+        await require('fs').promises.writeFile(path.join(getDataRoot(), 'portable-smoke.json'),
+          JSON.stringify({ id, version: app.getVersion(), commit: metadata.safeLedgerCommit }), { flag: 'wx' });
+      }
       finish(true, 'sandboxed UI, invoke bridge, and real Light/Colorful/Dark Profile layout passed');
     } catch (err) {
       finish(false, err && err.message ? err.message : String(err));

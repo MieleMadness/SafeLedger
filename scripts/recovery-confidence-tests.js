@@ -10,7 +10,7 @@ if (packaged && !process.versions.electron) {
   const executable = path.resolve(__dirname, '../dist/win-unpacked/SafeLedger.exe');
   assert(fs.existsSync(executable), 'Run npm run dist:win before testing packaged recovery.');
   const result = require('child_process').spawnSync(executable, [__filename, '--packaged-win'], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', SAFELEDGER_EXPECTED_COMMIT: require('./windows-portable').checkoutCommit() },
     stdio: 'inherit', windowsHide: true, timeout: 90000
   });
   if (result.error) throw result.error;
@@ -20,6 +20,9 @@ const appRoot = packaged ? '../dist/win-unpacked/resources/app.asar' : '..';
 if (packaged) {
   assert(process.versions.electron, 'Use the Electron runtime to read the packaged application.');
   assert.strictEqual(require(appRoot + '/package.json').version, require('../package.json').version);
+  assert(process.env.SAFELEDGER_EXPECTED_COMMIT, 'Start the packaged test with Node.');
+  assert.strictEqual(require(appRoot + '/package.json').safeLedgerCommit, process.env.SAFELEDGER_EXPECTED_COMMIT,
+    'Packaged app is from another revision. Rebuild with npm run dist:win.');
   console.log('Testing Windows recovery from the packaged app.asar.');
 }
 const encryption = require(appRoot + '/src/main/encryption');

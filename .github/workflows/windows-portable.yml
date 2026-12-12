@@ -83,6 +83,15 @@ jobs:
           "artifact=$staged" >> $env:GITHUB_OUTPUT
           "sbom=$($sbom.FullName)" >> $env:GITHUB_OUTPUT
 
+      - name: Launch the staged Windows portable download
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = "${{ steps.stage.outputs.artifact }}"
+          $signature = Get-AuthenticodeSignature -LiteralPath $exe
+          Write-Output "Windows Authenticode status = $($signature.Status)"
+          node scripts/windows-portable.js check $exe
+
       - name: Attest Windows build provenance
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2

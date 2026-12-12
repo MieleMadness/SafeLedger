@@ -139,6 +139,10 @@ function testBuildWorkflowTrustBoundary() {
   const mac = read('.github/workflows/macos-arm64.yml');
 
   assert(windows.includes('npm run dist:win'));
+  const launch = windows.indexOf('node scripts/windows-portable.js check $exe');
+  const recovery = windows.indexOf('node scripts/recovery-confidence-tests.js --packaged-win');
+  assert(recovery >= 0 && launch > recovery && launch < windows.indexOf('name: SafeLedger-Windows-Portable'));
+  assert(windows.includes('Get-AuthenticodeSignature -LiteralPath $exe'));
   assert(windows.includes('name: SafeLedger-Windows-Portable'));
   assert(windows.includes('path: release/windows/app/*'));
   assert(windows.includes('name: SafeLedger-Windows-Verification'));
