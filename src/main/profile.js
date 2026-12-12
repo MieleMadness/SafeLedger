@@ -205,7 +205,7 @@ function createEditProfile(params) {
   const actions = [];
   if (!profile && typeof params.onCancel === 'function') actions.push({ icon: 'fa-times', title: 'Cancel new profile', className: 'detail-action-cancel', onClick: params.onCancel });
   actions.push({ icon: 'fa-save', title: 'Save profile', className: 'detail-action-save', onClick: (_event, button) => saveProfile(button) });
-  detailActions.set(actions);
+  detailActions.set(actions, 'edit');
 }
 
 function togglePinned(params, button) {
@@ -244,7 +244,7 @@ function showProfileDetail(params) {
     { icon: 'fa-book', title: 'Recovery binder', className: 'detail-action-binder', onClick: () => recoveryBinderUi.show({ profile, onCancel: () => showProfileDetail(params) }) },
     { icon: 'fa-life-ring', title: 'Emergency recovery package', className: 'detail-action-emergency-package', onClick: () => emergencyPackageUi.show({ profile, onCancel: () => showProfileDetail(params) }) },
     { icon: 'fa-trash', title: 'Delete profile', className: 'detail-action-delete', onClick: () => confirmDelete(params) }
-  ]);
+  ], 'view');
 }
 
 function confirmDelete(params) {

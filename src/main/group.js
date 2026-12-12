@@ -392,7 +392,7 @@ const createEditGroup = (params) => {
     });
   }
   actions.push({ icon: 'fa-save', title: 'Save vault item', className: 'detail-action-save', onClick: (_event, button) => saveGroup(button) });
-  detailActions.set(actions);
+  detailActions.set(actions, 'edit');
 };
 
 exports.showGroupDetail = (params) => renderGroupDetail(params);
@@ -456,7 +456,7 @@ const renderGroupDetail = (params) => {
       ], true)
     },
     { icon: 'fa-trash', title: 'Delete vault item', className: 'detail-action-delete', onClick: () => confirmDelete(params) }
-  ]);
+  ], 'view');
 };
 
 const confirmDelete = (params) => {

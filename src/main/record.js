@@ -287,7 +287,7 @@ const createEditRecord = (params) => {
   if (params.record) actions.push({ icon: 'fa-times', title: 'Cancel edit asset', className: 'detail-action-cancel', onClick: () => renderRecordDetail(params) });
   else if (typeof params.onCancel === 'function') actions.push({ icon: 'fa-times', title: 'Cancel add asset', className: 'detail-action-cancel', onClick: params.onCancel });
   actions.push({ icon: 'fa-save', title: 'Save asset', className: 'detail-action-save', onClick: (_event, button) => saveRecord(button) });
-  detailActions.set(actions);
+  detailActions.set(actions, 'edit');
 };
 
 function persistRecordUpdate(params, updates, button) {
@@ -364,7 +364,7 @@ const renderRecordDetail = (params) => {
       ...customFields.printFields(params.record.customFields), { label: 'Notes', value: getUserCoinNotes(params.vaultData, params.record) }
     ], printIncludesSensitive) },
     { icon: 'fa-trash', title: 'Delete asset', className: 'detail-action-delete', onClick: () => confirmDelete(params) }
-  ]);
+  ], 'view');
 };
 
 const confirmDelete = (params) => {

@@ -201,7 +201,27 @@ function setupSearchClear(inputId, buttonId, key) {
   sync();
 }
 
+function deletionFocus(params) {
+  if (params.status !== 'DELETED') return null;
+  const column = {
+    'vault-delete': ['vaultArea', 'profileSearch'],
+    'group-delete': ['groupArea', 'groupSearch'],
+    record: ['recordArea', 'recordSearch']
+  }[params.type];
+  if (!column) return null;
+  const [area, search] = column;
+  const rows = () => Array.from(document.querySelectorAll('#' + area + ' a[href]'));
+  // Use the visible order, including pinned rows and any active filter.
+  const index = Math.max(0, rows().findIndex(row => row.hasAttribute('aria-current')));
+  return () => {
+    if (document.activeElement !== document.body) return;
+    const remaining = rows();
+    (remaining[Math.min(index, remaining.length - 1)] || document.getElementById(search))?.focus();
+  };
+}
+
 function handleResult(params = {}, target = null) {
+  const restoreFocus = deletionFocus(params);
   state.saving.state = false;
   if (params.status) status.showStatus({ status: params.status, statusMsg: params.statusMsg });
   if (params.sessionUnlocked === true) {
@@ -324,6 +344,7 @@ function handleResult(params = {}, target = null) {
     }
   }
 
+  restoreFocus?.();
 }
 
 function handleInitSystem(params = {}) {
