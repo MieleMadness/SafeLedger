@@ -64,7 +64,23 @@ if (!process.versions.electron) {
           assert.strictEqual(document.querySelector('.global-search-results').getAttribute('aria-live'), 'polite');
           close.click();
           assert.strictEqual(document.activeElement, opener, 'close restores invoking focus');
-          ui.open(); enter('cancel'); ui.close(); ui.open();
+          ui.open();
+          // Keep the pending debounce under test control until close cancels it.
+          const timers = new Set();
+          const originalTimeout = window.setTimeout;
+          const originalClear = window.clearTimeout;
+          try {
+            window.setTimeout = callback => { timers.add(callback); return callback; };
+            window.clearTimeout = callback => timers.delete(callback);
+            enter('cancel');
+            assert.strictEqual(timers.size, 1);
+            ui.close();
+            assert.strictEqual(timers.size, 0, 'close must cancel the queued search');
+          } finally {
+            window.setTimeout = originalTimeout;
+            window.clearTimeout = originalClear;
+          }
+          ui.open();
           enter('x'.repeat(121));
           await until(() => document.querySelector('.global-search-error'));
           assert(document.querySelector('.global-search-error').textContent.includes('120'));

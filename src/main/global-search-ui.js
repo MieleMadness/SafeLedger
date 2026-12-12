@@ -144,7 +144,7 @@ function open() {
   header.className = 'global-search-header';
   const heading = document.createElement('div');
   appendText(heading, 'h2', '', 'Global Search');
-  const hint = appendText(heading, 'p', '', `Search Profiles, Vault Items, and Assets using ${MIN_QUERY_LENGTH} to ${MAX_QUERY_LENGTH} characters.`);
+  const hint = appendText(heading, 'p', '', `Search Profiles, Vault Items, and Assets without indexing secret values. Use ${MIN_QUERY_LENGTH} to ${MAX_QUERY_LENGTH} characters.`);
   hint.id = 'global-search-hint';
   header.appendChild(heading);
   const dismiss = appendText(header, 'button', 'global-search-close', 'Close');

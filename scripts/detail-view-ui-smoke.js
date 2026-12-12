@@ -300,6 +300,15 @@ if (!process.versions.electron) {
       const source = path.resolve(__dirname, packaged ? '../dist/win-unpacked/resources/app.asar/src/main' : '../src/main');
       if (packaged) console.log('Checking renderer modules from the Windows app.asar.');
       await win.loadFile(path.join(__dirname, 'global-search-fixture.html'));
+      if (!packaged) {
+        const {waitForRenderer} = require('../src/main/gui-smoke-layout');
+        await require('assert').rejects(waitForRenderer(win.webContents, 50), /did not report ready/);
+        await win.webContents.executeJavaScript(`void setTimeout(() => {
+          document.documentElement.dataset.safeLedgerRendererReady = 'true';
+        }, 750)`);
+        await waitForRenderer(win.webContents, 5000);
+        console.log('PASS Chromium startup probe handles missing and delayed readiness.');
+      }
       console.log(await win.webContents.executeJavaScript(`(async () => {
         const assert = require('assert');
         const root = ${JSON.stringify(source)};

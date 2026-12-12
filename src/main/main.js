@@ -276,30 +276,28 @@ function installGuiSmokeProbe(win) {
     finish(false, `preload failed (${preloadPath}): ${error && error.message ? error.message : error}`));
   win.webContents.on('render-process-gone', (_event, details) =>
     finish(false, `renderer exited unexpectedly: ${details && details.reason ? details.reason : 'unknown reason'}`));
-  win.webContents.once('did-finish-load', () => {
-    setTimeout(async () => {
-      try {
-        const state = await win.webContents.executeJavaScript(`(() => ({
-          title: document.title,
-          rendererReady: document.documentElement.dataset.safeLedgerRendererReady === 'true',
-          hasApi: !!window.safeLedgerApi,
-          hasInitSystem: !!window.safeLedgerApi && typeof window.safeLedgerApi.initSystem === 'function',
-          hasDetailArea: !!document.getElementById('detailArea'),
-          hasPanicButton: !!document.getElementById('panicLockButton')
-        }))()`, true);
-        if (state.title !== 'SafeLedger') throw new Error(`unexpected title: ${state.title}`);
-        if (!state.rendererReady) throw new Error('renderer bundle did not report ready');
-        if (!state.hasApi || !state.hasInitSystem) throw new Error('sandbox preload bridge is unavailable');
-        if (!state.hasDetailArea || !state.hasPanicButton) throw new Error('core SafeLedger UI did not render');
-        // Real Chromium layout contract, not CSS-string snapshots. Exercise
-        // Profile Search→results spacing and the icon frame in all three
-        // appearance modes using the application's loaded stylesheets.
-        await guiSmokeLayout.verifyProfileIconGeometry(win.webContents);
-        finish(true, 'sandboxed UI, invoke bridge, and real Light/Colorful/Dark Profile layout passed');
-      } catch (err) {
-        finish(false, err && err.message ? err.message : String(err));
-      }
-    }, 500);
+  win.webContents.once('did-finish-load', async () => {
+    try {
+      await guiSmokeLayout.waitForRenderer(win.webContents);
+      if (finished) return;
+      const state = await win.webContents.executeJavaScript(`(() => ({
+        title: document.title,
+        hasApi: !!window.safeLedgerApi,
+        hasInitSystem: !!window.safeLedgerApi && typeof window.safeLedgerApi.initSystem === 'function',
+        hasDetailArea: !!document.getElementById('detailArea'),
+        hasPanicButton: !!document.getElementById('panicLockButton')
+      }))()`, true);
+      if (state.title !== 'SafeLedger') throw new Error(`unexpected title: ${state.title}`);
+      if (!state.hasApi || !state.hasInitSystem) throw new Error('sandbox preload bridge is unavailable');
+      if (!state.hasDetailArea || !state.hasPanicButton) throw new Error('core SafeLedger UI did not render');
+      // Real Chromium layout contract, not CSS-string snapshots. Exercise
+      // Profile Search→results spacing and the icon frame in all three
+      // appearance modes using the application's loaded stylesheets.
+      await guiSmokeLayout.verifyProfileIconGeometry(win.webContents);
+      finish(true, 'sandboxed UI, invoke bridge, and real Light/Colorful/Dark Profile layout passed');
+    } catch (err) {
+      finish(false, err && err.message ? err.message : String(err));
+    }
   });
 }
 
