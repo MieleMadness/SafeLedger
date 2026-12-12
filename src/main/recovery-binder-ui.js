@@ -67,7 +67,7 @@ function addPrintStyles(doc) {
     .qr-print-label{max-width:180px;color:#596579;font-size:11px;line-height:1.35}
     td{white-space:pre-wrap;overflow-wrap:anywhere}
     .empty{color:#667085;font-style:italic}
-    @media print{body{padding:0}.wallet-section{break-inside:avoid-page}.qr-print-wrap{break-inside:avoid}}
+    @media print{body{padding:0}h1,h2,h3{break-after:avoid;overflow-wrap:anywhere}tr,.qr-print-wrap{break-inside:avoid}}
   `;
   doc.head.appendChild(style);
 }
@@ -248,4 +248,5 @@ async function show(params = {}) {
 
 exports.show = show;
 exports.printBinder = printBinder;
+exports.renderBinder = renderBinder;
 exports._test = { OPTION_DEFINITIONS, ensureStyles, collectOptions, appendQr, appendTable, printBinder, fetchBinder };

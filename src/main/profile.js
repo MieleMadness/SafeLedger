@@ -5,6 +5,7 @@ const detailActions = require('./detail-actions');
 const editFormUi = require('./edit-form-ui');
 const securityUi = require('./security-ui');
 const customFieldsUi = require('./custom-fields-ui');
+const customFields = require('./custom-fields');
 const recoveryBinderUi = require('./recovery-binder-ui');
 const emergencyPackageUi = require('./emergency-package-ui');
 const emptyState = require('./empty-state-ui');
@@ -185,7 +186,7 @@ function createEditProfile(params) {
   const inputName = editFormUi.addTextInput(grid, { id: 'inputName', label: 'Name', value: profile && profile.name, maxLength: 25 });
   const iconPicker = createProfileIconControls(grid, profile);
   const inputNotes = editFormUi.addTextarea(grid, { id: 'inputProfileNotes', label: 'Notes', value: profile && profile.notes, rows: 4, maxLength: 500, className: 'detail-notes-input', full: true });
-  const customFieldEditor = customFieldsUi.createEditor(grid, profile && profile.customFields, { title: 'Profile Custom Fields', note: 'Add optional Profile-level information that does not belong to one Vault Item or Asset. Sensitive values stay encrypted and are excluded from search.' });
+  const customFieldEditor = customFieldsUi.createEditor(grid, profile && profile.customFields, { title: 'Profile Custom Fields', note: 'Global Search finds labels and ordinary values. Sensitive values require confirmation to print and stay out of search and default recovery packages.' });
   const setupControls = profile ? null : createProfileSetupControls(grid);
   const saveProfile = (button) => {
     if (params.saving.state) return alert('Please wait for processing to complete');
@@ -237,8 +238,9 @@ function showProfileDetail(params) {
     { icon: profile.pinned === true ? 'fa-star' : 'fa-star-o', title: profile.pinned === true ? 'Unpin profile' : 'Pin profile', className: 'detail-action-pin', onClick: (_event, button) => togglePinned(params, button) },
     { icon: 'fa-pencil', title: 'Edit profile', onClick: () => createEditProfile(params) },
     { icon: 'fa-print', title: 'Print profile', className: 'detail-action-print', onClick: () => securityUi.printRecoverySheet(`${profile.name || 'Profile'} Profile`, [
-      { label: 'Profile', value: profile.name }, { label: 'Created', value: formatDate(profile.created) }, { label: 'Modified', value: formatDate(profile.modified) }, { label: 'Location', value: profile.path }, { label: 'Notes', value: profile.notes }
-    ], false) },
+      { label: 'Profile', value: profile.name }, { label: 'Created', value: formatDate(profile.created) }, { label: 'Modified', value: formatDate(profile.modified) }, { label: 'Location', value: profile.path }, { label: 'Notes', value: profile.notes },
+      ...customFields.printFields(profile.customFields)
+    ], customFields.hasSensitive(profile.customFields)) },
     { icon: 'fa-book', title: 'Recovery binder', className: 'detail-action-binder', onClick: () => recoveryBinderUi.show({ profile, onCancel: () => showProfileDetail(params) }) },
     { icon: 'fa-life-ring', title: 'Emergency recovery package', className: 'detail-action-emergency-package', onClick: () => emergencyPackageUi.show({ profile, onCancel: () => showProfileDetail(params) }) },
     { icon: 'fa-trash', title: 'Delete profile', className: 'detail-action-delete', onClick: () => confirmDelete(params) }

@@ -55,6 +55,18 @@ const entries = [{
 }];
 
 const index = globalSearch.buildIndex(entries);
+const fieldPair = level => [
+  {label: 'Department', type: 'text', value: level + '-sample'},
+  {label: 'Code', type: 'sensitive', value: level + '-hidden'}
+];
+const levels = [{ profile: {name: 'Test', file: 'example.json', customFields: fieldPair('profile')},
+  vaultData: {groups: [{customFields: fieldPair('wallet'), records: [{ customFields: fieldPair('asset') }]}]} }];
+for (const level of ['profile', 'wallet', 'asset']) {
+  const matches = globalSearch.search(levels, level + '-sample');
+  assert.deepStrictEqual(matches.map(item => item.type), [level]);
+  assert(!JSON.stringify(matches).includes('-sample'));
+  assert.deepStrictEqual(globalSearch.search(levels, level + '-hidden'), []);
+}
 assert.strictEqual(index.length, 3);
 const serializedIndex = JSON.stringify(index);
 for (const value of Object.values(secrets)) {

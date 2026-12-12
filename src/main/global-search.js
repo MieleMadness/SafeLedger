@@ -32,7 +32,7 @@ function buildIndex(entries = []) {
       profileName,
       profileFile,
       pinned: profile.pinned === true,
-      searchText: normalize(profileName)
+      searchText: [profileName, ...customFields.searchableValues(profile.customFields)].map(normalize).filter(Boolean).join(' ')
     });
 
     const groups = Array.isArray(vaultData.groups) ? vaultData.groups : [];

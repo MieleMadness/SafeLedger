@@ -62,6 +62,18 @@ async function checkRecoveryPrinting(root) {
       assert.strictEqual(jobs.length, before + 2);
     }
     assert.strictEqual(errors.length, 0);
+    const profileUi = require(root + '/profile');
+    const sample = {...profile, customFields: [{label: 'Private example', type: 'sensitive', value: 'Example value'}]};
+    profileUi.showProfileDetail({profile: sample});
+    const count = jobs.length;
+    window.confirm = () => false;
+    document.querySelector('.detail-action-print').click();
+    assert.strictEqual(jobs.length, count);
+    window.confirm = () => true;
+    document.querySelector('.detail-action-print').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.strictEqual(jobs.length, count + 1);
+    assert(jobs.at(-1).text.includes('Example value'));
   } finally {
     document.body.appendChild = append;
     window.confirm = original.confirm;
@@ -354,6 +366,33 @@ if (!process.versions.electron) {
         await win.webContents.executeJavaScript(`(${check})(${root})`);
         console.log('PASS Chromium ' + check.name);
       }
+      // Use Chromium's actual print layout with a large fictional binder.
+      // Keep PDF bytes in memory and leave the interaction fixture intact.
+      const preview = new BrowserWindow({show: false, webPreferences: {nodeIntegration: true, contextIsolation: false}});
+      try {
+        await preview.loadFile(path.join(__dirname, 'global-search-fixture.html'));
+        await preview.webContents.executeJavaScript(`(async () => {
+          const root = ${JSON.stringify(source)};
+          document.body.replaceChildren();
+          document.querySelector('link').remove();
+          const instructions = '  First line\\n' + 'A'.repeat(1900) + '\\nLast line  ';
+          const groups = Array.from({length: 8}, (_, index) => ({
+            name: 'Sample ' + index, recoveryInstructions: instructions,
+            records: [{name: 'Asset', manualBalance: ' ', balanceUpdated: 'obsolete'}]
+          }));
+          const binder = require(root + '/recovery-binder').buildBinder({}, {groups}, {includeBalances: true});
+          await require(root + '/recovery-binder-ui').renderBinder(document, binder);
+          const values = [...document.querySelectorAll('td')].filter(cell => cell.textContent === instructions);
+          if (values.length !== 8 || values.some(cell => getComputedStyle(cell).whiteSpace !== 'pre-wrap'
+              || cell.scrollWidth > cell.clientWidth + 1) || document.body.textContent.includes('obsolete')) {
+            throw new Error('Recovery print content or wrapping failed');
+          }
+        })()`);
+        const pdf = await preview.webContents.printToPDF({pageSize: 'A4'});
+        const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
+        if (pages < 2 || pages > 12) throw new Error('Unexpected recovery binder page count: ' + pages);
+        console.log('PASS Chromium recovery binder pagination on ' + pages + ' A4 pages.');
+      } finally { preview.destroy(); }
       if (process.env.SAFELEDGER_UI_CAPTURE_DIR) {
         const fs = require('fs');
         fs.mkdirSync(process.env.SAFELEDGER_UI_CAPTURE_DIR, {recursive: true});

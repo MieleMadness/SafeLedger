@@ -285,7 +285,7 @@ exports.printRecoverySheet = (title, fields, includesSensitive) => {
     const approved = confirm('This printout contains sensitive recovery information. Anyone who sees it may gain access to your crypto. Print only to a trusted local printer and store the paper securely. Continue?');
     if (!approved) return;
   }
-  const rows = fields.filter((field) => field && field.value).map((field) => `<tr><th>${escapeHtml(field.label)}</th><td>${escapeHtml(field.value)}</td></tr>`).join('');
+  const rows = fields.filter((field) => field && String(field.value ?? '').trim()).map((field) => `<tr><th>${escapeHtml(field.label)}</th><td>${escapeHtml(String(field.value))}</td></tr>`).join('');
   return printInFrame((printDocument) => {
     printDocument.title = title;
     const style = printDocument.createElement('style');

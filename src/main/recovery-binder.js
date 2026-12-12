@@ -121,6 +121,7 @@ function buildBinder(profile = {}, vaultData = {}, options = {}, generatedAt = n
   pushField(profileFields, 'Profile', profile.name);
   pushField(profileFields, 'Created', profile.created);
   pushField(profileFields, 'Modified', profile.modified);
+  appendCustomFields(profileFields, profile.customFields, normalizedOptions);
   if (normalizedOptions.includeNotes) pushField(profileFields, 'Notes', profile.notes);
 
   const groups = Array.isArray(vaultData.groups) ? vaultData.groups : [];

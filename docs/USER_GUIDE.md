@@ -131,6 +131,8 @@ Vault Overview groups Web3 and Website Accounts under **Services**. Older combin
 
 If a Profile cannot be read, the overview marks the inventory as **Partial**. Item counts cover readable Profiles only. The overall score and inventory scenarios appear once SafeLedger can read every Profile and assess at least one Vault Item. The backup scenario remains available.
 
+**Custom fields** work the same way on Profiles, Vault Items and Assets. Global Search checks field labels and ordinary values. Keep private information out of labels and mark private values **Sensitive**. The Recovery Binder and Emergency Package include ordinary fields by default. To print sensitive values, select **Include sensitive custom fields** and confirm. Individual sheets containing sensitive values also require confirmation.
+
 ## 6.2 Recovery Intelligence and Test Recovery
 
 1. Open the application's Recovery Intelligence/Recovery Health view for the relevant Profile or Vault Item.

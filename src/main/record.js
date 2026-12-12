@@ -241,7 +241,6 @@ const createEditRecord = (params) => {
     rec.privateAddress = inputPrivateAddress.value;
     rec.tags = inputTags.value;
     rec.manualBalance = inputBalance.value;
-    rec.balanceUpdated = inputBalance.value ? new Date().toISOString() : (rec.balanceUpdated || '');
     rec.notes = inputNotes.value;
     rec.customFields = customFieldEditor.getFields();
     if (originalRecord) rec.modified = Date();
@@ -359,7 +358,10 @@ const renderRecordDetail = (params) => {
     { icon: params.record.pinned === true ? 'fa-star' : 'fa-star-o', title: params.record.pinned === true ? 'Unpin asset' : 'Pin asset', className: 'detail-action-pin', onClick: (_event, button) => persistRecordUpdate(params, { pinned: params.record.pinned !== true }, button) },
     { icon: 'fa-pencil', title: 'Edit asset', onClick: () => createEditRecord(params) },
     { icon: 'fa-print', title: 'Print asset sheet', className: 'detail-action-print', onClick: () => securityUi.printRecoverySheet(`${params.record.name || 'Asset'} Recovery Sheet`, [
-      { label: 'Asset', value: params.record.name }, { label: 'Symbol', value: params.record.symbol }, { label: 'Tags', value: params.record.tags }, { label: 'Public address', value: params.record.publicAddress }, { label: 'Private key', value: params.record.privateAddress }, { label: 'Balance', value: params.record.manualBalance }, { label: 'Balance updated', value: params.record.balanceUpdated ? formatLocalDate(params.record.balanceUpdated) : '' }, ...customFields.printFields(params.record.customFields), { label: 'Notes', value: getUserCoinNotes(params.vaultData, params.record) }
+      { label: 'Asset', value: params.record.name }, { label: 'Symbol', value: params.record.symbol }, { label: 'Tags', value: params.record.tags }, { label: 'Public address', value: params.record.publicAddress }, { label: 'Private key', value: params.record.privateAddress },
+      { label: 'Balance', value: params.record.manualBalance },
+      { label: 'Balance updated', value: String(params.record.manualBalance ?? '').trim() && params.record.balanceUpdated ? formatLocalDate(params.record.balanceUpdated) : '' },
+      ...customFields.printFields(params.record.customFields), { label: 'Notes', value: getUserCoinNotes(params.vaultData, params.record) }
     ], printIncludesSensitive) },
     { icon: 'fa-trash', title: 'Delete asset', className: 'detail-action-delete', onClick: () => confirmDelete(params) }
   ]);
