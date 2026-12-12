@@ -95,6 +95,10 @@ function testLegalAndPackagingSurface() {
   assert(pkg.build.files.includes('LICENSE'));
   assert(pkg.build.files.includes('NOTICE'));
   assert(pkg.build.files.includes('THIRD-PARTY-NOTICES.md'));
+  const thirdParty = read('THIRD-PARTY-NOTICES.md');
+  assert(thirdParty.includes('`@web3icons/core` ' + pkg.devDependencies['@web3icons/core']));
+  assert(thirdParty.includes('Copyright (c) 2024 0xa3k5'));
+  assert(thirdParty.includes('Copyright (c) 2016 Roberto Huertas'));
 }
 
 function testBuildWorkflowTrustBoundary() {
@@ -139,6 +143,10 @@ function testBuildWorkflowTrustBoundary() {
   const mac = read('.github/workflows/macos-arm64.yml');
 
   assert(windows.includes('npm run dist:win'));
+  const launch = windows.indexOf('node scripts/windows-portable.js check $exe');
+  const recovery = windows.indexOf('node scripts/recovery-confidence-tests.js --packaged-win');
+  assert(recovery >= 0 && launch > recovery && launch < windows.indexOf('name: SafeLedger-Windows-Portable'));
+  assert(windows.includes('Get-AuthenticodeSignature -LiteralPath $exe'));
   assert(windows.includes('name: SafeLedger-Windows-Portable'));
   assert(windows.includes('path: release/windows/app/*'));
   assert(windows.includes('name: SafeLedger-Windows-Verification'));

@@ -1,7 +1,7 @@
 {
   "name": "safe-ledger",
   "productName": "SafeLedger",
-  "version": "2.6.120",
+  "version": "2.6.121",
   "description": "Free, offline and portable encrypted information vault",
   "main": "src/main/bootstrap.js",
   "scripts": {
@@ -29,7 +29,7 @@
     "test:electron-crypto": "node scripts/run-electron-crypto-smoke.js",
     "test:gui-smoke": "npm run prepare:renderer && node scripts/run-gui-smoke.js",
     "docs:pdf": "electron scripts/readme-to-pdf.js",
-    "dist:win": "npm run prepare:icons && npm run prepare:renderer && electron-builder --win portable --publish never",
+    "dist:win": "npm run prepare:icons && npm run prepare:renderer && node scripts/windows-portable.js build",
     "dist:linux": "npm run prepare:icons && npm run prepare:renderer && electron-builder --linux AppImage --publish never",
     "dist:mac:arm64": "npm run prepare:icons && npm run prepare:renderer && electron-builder --mac zip --arm64 --publish never",
     "dist:dir": "npm run prepare:icons && npm run prepare:renderer && electron-builder --dir --publish never"

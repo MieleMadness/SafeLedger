@@ -3,7 +3,6 @@
 */
 
 const services = require('./renderer-services');
-const statusMgr = require('./status');
 const securityUi = require('./security-ui');
 const walletCatalog = require('./wallet-catalog');
 const tokenIcons = require('./token-icons');
@@ -152,14 +151,19 @@ const renderRecords = (params) => {
 
     const li = document.createElement('LI');
     const href = document.createElement('A');
+    href.href = '#';
     href.addEventListener('click', (e) => {
       e.preventDefault();
       if (params.saving.state) return alert('Please wait for processing to complete');
       params.vaultData.recordSelected = i;
       renderRecordDetail({ vaultData: params.vaultData, record: coin, saving: params.saving, onResult: params.onResult });
       renderRecords(params);
+      recordArea.querySelector('a[aria-current]')?.focus();
     });
-    if (params.vaultData.recordSelected == i) href.className = 'item-selected';
+    if (params.vaultData.recordSelected === i) {
+      href.className = 'item-selected';
+      href.setAttribute('aria-current', 'true');
+    }
 
     const row = document.createElement('span');
     row.className = 'coin-list-row';
@@ -219,8 +223,7 @@ const createEditRecord = (params) => {
   const saveRecord = (button) => {
     if (params.saving.state) return alert('Please wait for processing to complete');
     if (!inputName.value) { if (button) button.disabled = false; return; }
-    if (button) button.disabled = true;
-
+    if (!customFieldEditor.validate()) return;
     const submittedVaultData = cloneValue(params.vaultData);
     const groupIndex = Number(submittedVaultData && submittedVaultData.groupSelected);
     const submittedGroup = Number.isInteger(groupIndex) && submittedVaultData.groups ? submittedVaultData.groups[groupIndex] : null;
@@ -238,7 +241,6 @@ const createEditRecord = (params) => {
     rec.privateAddress = inputPrivateAddress.value;
     rec.tags = inputTags.value;
     rec.manualBalance = inputBalance.value;
-    rec.balanceUpdated = inputBalance.value ? new Date().toISOString() : (rec.balanceUpdated || '');
     rec.notes = inputNotes.value;
     rec.customFields = customFieldEditor.getFields();
     if (originalRecord) rec.modified = Date();
@@ -268,9 +270,7 @@ const createEditRecord = (params) => {
       submittedVaultData.recordSelected = records.length - 1;
     }
 
-    params.saving.state = true;
-    statusMgr.loadStatus();
-    services.deliver(
+    services.submitChange(params, button, () =>
       services.saveAsset({
         action: originalRecord ? 'modify' : 'create',
         vaultData: submittedVaultData,
@@ -278,7 +278,6 @@ const createEditRecord = (params) => {
         originalGroup,
         duplicateConfirmed
       }),
-      params.onResult,
       'Unable to save Asset.'
     );
   };
@@ -288,7 +287,7 @@ const createEditRecord = (params) => {
   if (params.record) actions.push({ icon: 'fa-times', title: 'Cancel edit asset', className: 'detail-action-cancel', onClick: () => renderRecordDetail(params) });
   else if (typeof params.onCancel === 'function') actions.push({ icon: 'fa-times', title: 'Cancel add asset', className: 'detail-action-cancel', onClick: params.onCancel });
   actions.push({ icon: 'fa-save', title: 'Save asset', className: 'detail-action-save', onClick: (_event, button) => saveRecord(button) });
-  detailActions.set(actions);
+  detailActions.set(actions, 'edit');
 };
 
 function persistRecordUpdate(params, updates, button) {
@@ -305,12 +304,8 @@ function persistRecordUpdate(params, updates, button) {
   const nextRecord = Object.assign({}, originalRecord, updates || {}, { modified: Date() });
   records[recordIndex] = nextRecord;
   submittedVaultData.recordSelected = recordIndex;
-  params.saving.state = true;
-  if (button) button.disabled = true;
-  statusMgr.loadStatus();
-  services.deliver(
+  services.submitChange(params, button, () =>
     services.saveAsset({ action: 'modify', vaultData: submittedVaultData, originalRecord, originalGroup, duplicateConfirmed: false }),
-    params.onResult,
     'Unable to update Asset.'
   );
 }
@@ -363,10 +358,13 @@ const renderRecordDetail = (params) => {
     { icon: params.record.pinned === true ? 'fa-star' : 'fa-star-o', title: params.record.pinned === true ? 'Unpin asset' : 'Pin asset', className: 'detail-action-pin', onClick: (_event, button) => persistRecordUpdate(params, { pinned: params.record.pinned !== true }, button) },
     { icon: 'fa-pencil', title: 'Edit asset', onClick: () => createEditRecord(params) },
     { icon: 'fa-print', title: 'Print asset sheet', className: 'detail-action-print', onClick: () => securityUi.printRecoverySheet(`${params.record.name || 'Asset'} Recovery Sheet`, [
-      { label: 'Asset', value: params.record.name }, { label: 'Symbol', value: params.record.symbol }, { label: 'Tags', value: params.record.tags }, { label: 'Public address', value: params.record.publicAddress }, { label: 'Private key', value: params.record.privateAddress }, { label: 'Balance', value: params.record.manualBalance }, { label: 'Balance updated', value: params.record.balanceUpdated ? formatLocalDate(params.record.balanceUpdated) : '' }, ...customFields.printFields(params.record.customFields), { label: 'Notes', value: getUserCoinNotes(params.vaultData, params.record) }
+      { label: 'Asset', value: params.record.name }, { label: 'Symbol', value: params.record.symbol }, { label: 'Tags', value: params.record.tags }, { label: 'Public address', value: params.record.publicAddress }, { label: 'Private key', value: params.record.privateAddress },
+      { label: 'Balance', value: params.record.manualBalance },
+      { label: 'Balance updated', value: String(params.record.manualBalance ?? '').trim() && params.record.balanceUpdated ? formatLocalDate(params.record.balanceUpdated) : '' },
+      ...customFields.printFields(params.record.customFields), { label: 'Notes', value: getUserCoinNotes(params.vaultData, params.record) }
     ], printIncludesSensitive) },
     { icon: 'fa-trash', title: 'Delete asset', className: 'detail-action-delete', onClick: () => confirmDelete(params) }
-  ]);
+  ], 'view');
 };
 
 const confirmDelete = (params) => {
@@ -376,20 +374,13 @@ const confirmDelete = (params) => {
   const note = document.createElement('p'); note.textContent = 'Use the red trash icon below to permanently delete this asset from the wallet.'; area.appendChild(note);
   detailActions.set([
     { icon: 'fa-times', title: 'Cancel delete asset', className: 'detail-action-cancel', onClick: () => renderRecordDetail(params) },
-    { icon: 'fa-trash', title: 'Confirm delete asset', className: 'detail-action-delete', onClick: () => {
-      const originalGroup = cloneValue(params.vaultData.groups[params.vaultData.groupSelected]);
-      const originalRecord = cloneValue(params.vaultData.groups[params.vaultData.groupSelected].records[params.vaultData.recordSelected]);
-      params.vaultData.groups[params.vaultData.groupSelected].records.splice(params.vaultData.recordSelected, 1);
-      params.vaultData.recordSelected = null;
-      params.saving.state = true;
-      statusMgr.loadStatus();
-      services.deliver(
+    { icon: 'fa-trash', title: 'Confirm delete asset', className: 'detail-action-delete', onClick: (_event, button) => {
+      const originalGroup = params.vaultData.groups[params.vaultData.groupSelected];
+      const originalRecord = params.record;
+      services.submitChange(params, button, () =>
         services.saveAsset({ action: 'delete', vaultData: params.vaultData, originalGroup, originalRecord }),
-        params.onResult,
         'Unable to delete Asset.'
       );
-      area.innerHTML = '';
-      detailActions.clear();
     } }
   ]);
 };

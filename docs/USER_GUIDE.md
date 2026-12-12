@@ -1,8 +1,8 @@
 # SafeLedger User Guide & Technical Field Manual
 
-**Documentation revision:** 12 October 2026 | Documentation patch **2.6.120**, covering functionality through development candidate **2.6.119**
+**Documentation revision:** 7 November 2026 | Integrated development candidate **2.6.121**
 
-> **Read this first:** This manual describes the features present in the **SafeLedger 2.6.119 development candidate**, not a statement that those features are already in the public `master` build. The repository's current `master` package was **2.6.10** when this edition was checked. Verify your installed version and use the manual appropriate to that build. Some screens or controls can differ in older copies.
+> **Read this first:** This manual accompanies the **SafeLedger 2.6.121 development candidate**, including the 2.6.119 functionality, the 2.6.120 guide, and the later search/accessibility and delayed-view fixes. It does not claim those changes are released on `master`. The `master` package was **2.6.10** at the earlier 12 October 2026 documentation check. Verify your installed version; some screens or controls can differ in older copies.
 
 **What this guide is:** Part everyday how-to, part technical reference. The numbered procedures explain where to begin and what to do. The **Under the hood** notes explain what SafeLedger is actually doing so you can make informed security and recovery decisions.
 
@@ -123,6 +123,16 @@ SafeLedger includes offline token, network, wallet, exchange and website icon ca
 
 Use **Vault Overview** for inventory, recovery/maintenance indicators, and navigation to items requiring attention. Use **Global Search** to locate a Profile, Wallet or Asset rather than hunting through every section. Results are local to the unlocked application.
 
+Vault Overview groups Web3 and Website Accounts under **Services**. Older combined Web3 / Website Accounts also count as services. The recovery simulator uses the same categories.
+
+**Global Search** accepts 2 to 120 characters. If more than 50 items match, refine the search to see other matches. If a Profile could not be read, choose **Retry search** to check again. Assets with identical visible names and details are numbered in inventory order so you can distinguish them without displaying addresses.
+
+**Maintenance Snapshot** reminds you to review a Vault Item after 180 days. A verified item can still show **Ready** until its verification is more than 365 days old, provided the other recovery checks pass. Missing, unreadable or future dates do not count as completed checks.
+
+If a Profile cannot be read, the overview marks the inventory as **Partial**. Item counts cover readable Profiles only. The overall score and inventory scenarios appear once SafeLedger can read every Profile and assess at least one Vault Item. The backup scenario remains available.
+
+**Custom fields** work the same way on Profiles, Vault Items and Assets. Global Search checks field labels and ordinary values. Keep private information out of labels and mark private values **Sensitive**. The Recovery Binder and Emergency Package include ordinary fields by default. To print sensitive values, select **Include sensitive custom fields** and confirm. Individual sheets containing sensitive values also require confirmation.
+
 ## 6.2 Recovery Intelligence and Test Recovery
 
 1. Open the application's Recovery Intelligence/Recovery Health view for the relevant Profile or Vault Item.
@@ -156,6 +166,10 @@ Current complete-backup format **v3** contains encrypted vault files and the key
 2. Select the backup and provide the matching master password if prompted.
 3. Check the results for structure, manifest integrity, encrypted-vault authentication, record counts and whether independent password recovery was demonstrated.
 4. Record the verification date. Repeat after important changes and before retiring an old backup.
+
+In this development build, Vault Overview uses the backup's creation date and the date of the password check. Checking an old copy today does not make it current. A legacy compatibility check cannot confirm independent recovery. After upgrading from a build that recorded only a check date, create a fresh backup and verify that same file to refresh the status.
+
+Backup health follows the selected reminder interval. With reminders off, the readiness display still uses a 90-day freshness check. If SafeLedger reports that it could not update a reminder, the file operation completed but the displayed status may be out of date.
 
 **Under the hood — hash versus password:** A SHA-256 digest detects changes in archived bytes; it does not prove that you know the correct master password. Version-3 verification can use its key envelope to demonstrate independent password-based recovery. Older compatible backups may support more limited verification depending on how they were created. Verification does not alter the live vault.
 

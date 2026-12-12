@@ -211,6 +211,30 @@ async function testBackupAgeSettings() {
   assert.strictEqual(legacy.lastVerifiedBackupAt, null);
   assert.strictEqual(legacy.lastVerifiedBackupCreatedAt, null);
   assert.strictEqual(legacy.backupReminderDays, 90);
+  assert.strictEqual(legacy.lastBackupVerificationMode, null);
+
+  const { recordBackupMetadata } = require('../src/main/security-main')._test;
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'safeledger-health-'));
+  try {
+    const created = new Date(Date.now() - 86400000).toISOString();
+    const persist = async patch => {
+      const loaded = await settingsManager.loadSettings(dir);
+      await settingsManager.saveSettings(dir, { ...loaded.settings, ...patch });
+    };
+    const reload = async () => backupHealth.summarize((await settingsManager.loadSettings(dir)).settings);
+    assert(await recordBackupMetadata(persist, created));
+    assert(await recordBackupMetadata(persist, created, { verificationMode: 'legacy-current-session' }));
+    assert.strictEqual((await reload()).verified.state, 'due');
+    await settingsManager.saveUserSettings(dir, { appearance: 'light', lastBackupVerificationMode: 'backup-password' });
+    assert.strictEqual((await reload()).verified.mode, 'legacy-current-session');
+    assert(await recordBackupMetadata(persist, created, { verificationMode: 'backup-password' }));
+    assert(backupHealth.hasCurrentVerification(await reload()));
+    const fail = async () => { throw new Error('Simulated write failure'); };
+    assert.strictEqual(await recordBackupMetadata(fail, created), false);
+    assert.strictEqual(await recordBackupMetadata(fail, created, { verificationMode: 'backup-password' }), false);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
 }
 
 function testStaticBootstrapBoundary() {
@@ -237,23 +261,23 @@ function testStaticBootstrapBoundary() {
   assert(bootstrap.includes('onLock: () => sensitiveFingerprints.clear()'));
   assert(bootstrap.includes("ipc.handle('device-storage-health'"));
   assert(bootstrap.includes("ipc.handle('device-reset-storage-identity'"));
-  assert(bootstrap.includes("ipc.handle('device-record-backup-success'"));
-  assert(bootstrap.includes("ipc.handle('device-record-backup-verified'"));
-  assert(bootstrap.includes("win.webContents.send('result-save-settings', { settings })"));
+  assert(!bootstrap.includes("ipc.handle('device-record-backup-"));
+  assert(main.includes('async saveBackupMetadata(patch)'));
+  assert(main.includes("win.webContents.send('result-save-settings', { settings: currentSettings })"));
   assert(!bootstrap.includes('filePath'), 'backup health persistence must not store backup paths');
   assert(preload.includes('getStorageHealth'));
   assert(preload.includes('resetStorageIdentity'));
   assert(preload.includes('getBackupHealth'));
-  assert(preload.includes('recordBackupSuccess'));
-  assert(preload.includes('recordBackupVerified'));
+  assert(!preload.includes('recordBackupSuccess'));
+  assert(!preload.includes('recordBackupVerified'));
   assert(preload.includes('onSecuritySessionLocked'));
   assert.strictEqual(fs.existsSync(path.join(root, 'src/main/renderer-bridge.js')), false,
     'Device-security UI must not depend on the retired renderer pseudo-IPC bridge.');
   assert(renderer.includes('services.onSecuritySessionLocked'));
   assert(rendererServices.includes('function onSecuritySessionLocked(callback)'));
   assert(rendererSecurity.includes("const services = require('./renderer-services');"));
-  assert(rendererSecurity.includes('services.recordBackupSuccess()'));
-  assert(rendererSecurity.includes('services.recordBackupVerified(report.created || null)'));
+  assert(!rendererSecurity.includes('services.recordBackup'));
+  assert(rendererSecurity.includes('result.metadataSaved === false'));
   assert(rendererSecurity.includes('services.resetStorageIdentity()'));
   assert(settingsUi.includes("makeSection('Device & Storage Security')"));
   assert(settingsUi.includes('services.getStorageHealth()'));

@@ -55,6 +55,18 @@ const entries = [{
 }];
 
 const index = globalSearch.buildIndex(entries);
+const fieldPair = level => [
+  {label: 'Department', type: 'text', value: level + '-sample'},
+  {label: 'Code', type: 'sensitive', value: level + '-hidden'}
+];
+const levels = [{ profile: {name: 'Test', file: 'example.json', customFields: fieldPair('profile')},
+  vaultData: {groups: [{customFields: fieldPair('wallet'), records: [{ customFields: fieldPair('asset') }]}]} }];
+for (const level of ['profile', 'wallet', 'asset']) {
+  const matches = globalSearch.search(levels, level + '-sample');
+  assert.deepStrictEqual(matches.map(item => item.type), [level]);
+  assert(!JSON.stringify(matches).includes('-sample'));
+  assert.deepStrictEqual(globalSearch.search(levels, level + '-hidden'), []);
+}
 assert.strictEqual(index.length, 3);
 const serializedIndex = JSON.stringify(index);
 for (const value of Object.values(secrets)) {
@@ -71,6 +83,40 @@ assert.strictEqual(globalSearch.search(entries, 'bc1q-public-address')[0].type, 
 assert.strictEqual(globalSearch.search(entries, 'blue device')[0].type, 'wallet');
 assert.strictEqual(globalSearch.search(entries, '2026 reserve')[0].type, 'asset');
 assert.deepStrictEqual(globalSearch.search(entries, 'x'), []);
+
+const multichain = [{
+  profile: { name: 'Test', file: 'test.json' },
+  vaultData: { groups: [{ name: 'Demo', records: [
+    { name: 'Token', symbol: 'TKN', customFields: [{ label: ' Network ', type: 'text', value: ' Ethereum ' }] },
+    { name: 'Token', symbol: 'TKN', customFields: [{ label: 'network', type: 'text', value: 'Polygon' }] },
+    { name: 'Token', symbol: 'TKN', customFields: [{ label: 'Network', type: 'sensitive', value: secrets.customSecret }] },
+    { name: 'Token', symbol: 'TKN' }
+  ] }] }
+}];
+const matches = globalSearch.search(multichain, 'TKN');
+assert.deepStrictEqual(matches.map(item => [item.recordIndex, item.subtitle]), [
+  [0, 'TKN · Ethereum · Demo · Test'],
+  [1, 'TKN · Polygon · Demo · Test'],
+  [2, 'Asset 1 of 2 · TKN · Demo · Test'],
+  [3, 'Asset 2 of 2 · TKN · Demo · Test']
+]);
+assert.strictEqual(globalSearch.search(multichain, 'polygon')[0].recordIndex, 1);
+assert.deepStrictEqual(globalSearch.search(multichain, secrets.customSecret), []);
+
+const unavailable = { profile: {name: 'Unavailable', file: 'unavailable.json'}, readError: true };
+for (const length of [49, 50, 51]) {
+  const records = Array.from({length}, (_, i) => ({name: 'Match ' + i, symbol: 'EX'}));
+  const page = globalSearch.searchPage([unavailable, ...entries, {
+    profile: {file: 'available.json'}, vaultData: {groups: [{records}]}
+  }], 'match ');
+  assert.strictEqual(page.results.length, Math.min(50, length));
+  assert.strictEqual(page.hasMore, length > 50);
+  assert.strictEqual(page.profileReadErrors, 1);
+}
+assert.deepStrictEqual(globalSearch.searchPage([...entries, unavailable], 'Unavailable'),
+  { results: [], hasMore: false, profileReadErrors: 1 });
+assert.doesNotThrow(() => globalSearch.searchPage(entries, 'x'.repeat(120)));
+assert.throws(() => globalSearch.searchPage(entries, 'x'.repeat(121)), /120 characters/);
 
 for (const result of globalSearch.search(entries, 'ledger')) {
   assert(!Object.prototype.hasOwnProperty.call(result, 'searchText'));

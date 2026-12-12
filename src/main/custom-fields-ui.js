@@ -15,6 +15,12 @@ const TYPE_OPTIONS = [
 const DEFAULT_TITLE = 'Custom Fields';
 const DEFAULT_NOTE = 'Add optional information that does not fit the standard wallet or coin fields. Sensitive values stay encrypted and are excluded from search.';
 const normalizeLabel = (value) => String(value || '').trim().toLowerCase();
+let nextControlId = 0;
+
+function associateLabel(label, control) {
+  control.id = 'custom-field-' + (++nextControlId);
+  label.htmlFor = control.id;
+}
 
 function makeValueControl(host, type, value, label) {
   host.innerHTML = '';
@@ -32,6 +38,7 @@ function makeValueControl(host, type, value, label) {
   const input = document.createElement('input');
   input.className = 'form-control';
   input.type = type === 'sensitive' ? 'password' : type === 'date' ? 'date' : type === 'number' ? 'number' : 'text';
+  if (type === 'number') input.step = 'any';
   input.maxLength = customFields.MAX_VALUE_LENGTH;
   input.value = value == null ? '' : value;
   if (type === 'sensitive') securityUi.addEditSensitiveInputControl(input, host, label || 'custom field');
@@ -67,6 +74,7 @@ function createFixedFieldsEditor(grid, initialFields, fixedFields) {
 
     const valueHost = document.createElement('div');
     const input = makeValueControl(valueHost, definition.type, prior && prior.value, definition.label);
+    associateLabel(label, input);
     field.appendChild(valueHost);
     grid.appendChild(field);
 
@@ -133,6 +141,28 @@ function createEditor(grid, initialFields, options = {}) {
   grid.appendChild(section);
 
   const rows = [];
+  const missingFixed = [];
+  const add = document.createElement('button');
+  const limit = document.createElement('p');
+  limit.setAttribute('role', 'status');
+  limit.className = 'custom-fields-note';
+
+  function syncCapacity() {
+    add.disabled = rows.length >= customFields.MAX_FIELDS;
+    limit.hidden = !add.disabled;
+    limit.textContent = add.disabled
+      ? `The limit is ${customFields.MAX_FIELDS} fields. Remove a field to ${missingFixed.length ? 'show ' + missingFixed[0].label : 'add another'}.`
+      : '';
+  }
+
+  function removeRow(rowState) {
+    const index = rows.indexOf(rowState);
+    if (index < 0) return;
+    rows.splice(index, 1);
+    rowState.row.remove();
+    if (missingFixed.length) lockFixedField(missingFixed.shift());
+    syncCapacity();
+  }
 
   function addRow(field = {}) {
     if (rows.length >= customFields.MAX_FIELDS) return null;
@@ -149,6 +179,7 @@ function createEditor(grid, initialFields, options = {}) {
     labelInput.className = 'form-control';
     labelInput.maxLength = customFields.MAX_LABEL_LENGTH;
     labelInput.value = normalized.label;
+    associateLabel(labelCaption, labelInput);
     labelWrap.appendChild(labelCaption);
     labelWrap.appendChild(labelInput);
 
@@ -165,6 +196,7 @@ function createEditor(grid, initialFields, options = {}) {
       typeSelect.appendChild(option);
     }
     typeSelect.value = normalized.type;
+    associateLabel(typeCaption, typeSelect);
     typeWrap.appendChild(typeCaption);
     typeWrap.appendChild(typeSelect);
 
@@ -176,6 +208,20 @@ function createEditor(grid, initialFields, options = {}) {
     valueWrap.appendChild(valueCaption);
     valueWrap.appendChild(valueHost);
     let valueControl = makeValueControl(valueHost, normalized.type, normalized.value, normalized.label || 'custom field');
+    associateLabel(valueCaption, valueControl);
+    let currentType = normalized.type;
+    const conversionNote = document.createElement('div');
+    conversionNote.setAttribute('role', 'status');
+    typeWrap.appendChild(conversionNote);
+
+    function validateLabel() {
+      labelInput.setCustomValidity(valueControl.value && !labelInput.value.trim() ? 'Enter a label for this value.' : '');
+    }
+    labelInput.addEventListener('input', validateLabel);
+    valueHost.addEventListener('input', () => {
+      conversionNote.textContent = '';
+      validateLabel();
+    });
 
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -204,20 +250,31 @@ function createEditor(grid, initialFields, options = {}) {
       valueHost,
       remove,
       getValue: () => valueControl.value,
+      validate() {
+        validateLabel();
+        return labelInput.reportValidity() && valueControl.reportValidity();
+      },
       rebuildValueControl(type) {
-        const prior = rowState.getValue();
-        valueControl = makeValueControl(valueHost, type, prior, labelInput.value || 'custom field');
-        rowState.getValue = () => valueControl.value;
+        // A native date/number input may silently discard an incompatible draft.
+        const staged = document.createElement('div');
+        const next = makeValueControl(staged, type, valueControl.value, labelInput.value || 'custom field');
+        if (next.value !== valueControl.value || valueControl.validity.badInput) {
+          typeSelect.value = currentType;
+          conversionNote.textContent = 'Type unchanged. Edit the value first to prevent losing text.';
+          return;
+        }
+        conversionNote.textContent = '';
+        currentType = type;
+        valueControl = next;
+        associateLabel(valueCaption, valueControl);
+        valueHost.replaceChildren(...staged.childNodes);
       }
     };
     rows.push(rowState);
+    syncCapacity();
 
     typeSelect.addEventListener('change', () => rowState.rebuildValueControl(typeSelect.value));
-    remove.addEventListener('click', () => {
-      const index = rows.indexOf(rowState);
-      if (index >= 0) rows.splice(index, 1);
-      row.remove();
-    });
+    remove.addEventListener('click', () => removeRow(rowState));
     return rowState;
   }
 
@@ -240,8 +297,7 @@ function createEditor(grid, initialFields, options = {}) {
     const value = rowState.getValue();
     const isEmpty = value == null || (typeof value === 'string' && value.trim() === '');
     if (!isEmpty) return false;
-    rows.splice(index, 1);
-    rowState.row.remove();
+    removeRow(rowState);
     return true;
   }
 
@@ -253,17 +309,15 @@ function createEditor(grid, initialFields, options = {}) {
     const normalized = customFields.normalize([field])[0];
     if (!normalized || !normalized.label) return null;
     const rowState = ensureField(normalized);
-    if (!rowState) return null;
-
-    const prior = rowState.getValue();
+    if (!rowState) {
+      missingFixed.push(normalized);
+      syncCapacity();
+      return null;
+    }
+    // Keep pre-existing user fields of another type editable as originally saved.
+    if (rowState.typeSelect.value !== normalized.type) return rowState;
     rowState.labelInput.value = normalized.label;
     rowState.labelInput.readOnly = true;
-    if (rowState.typeSelect.value !== normalized.type) {
-      rowState.typeSelect.value = normalized.type;
-      rowState.rebuildValueControl(normalized.type);
-      const current = rowState.valueHost.querySelector('input, textarea');
-      if (current) current.value = prior == null ? '' : prior;
-    }
     rowState.typeSelect.tabIndex = -1;
     rowState.valueCaption.textContent = normalized.label;
     rowState.remove.style.display = 'none';
@@ -276,17 +330,19 @@ function createEditor(grid, initialFields, options = {}) {
 
   for (const field of customFields.normalize(initialFields)) addRow(field);
 
-  const add = document.createElement('button');
   add.type = 'button';
   add.className = 'btn btn-default custom-field-add';
   add.innerHTML = '<i class="fa fa-plus" aria-hidden="true"></i> Add custom field';
-  add.addEventListener('click', () => addRow());
+  add.addEventListener('click', () => addRow()?.labelInput.focus());
   section.appendChild(add);
+  section.appendChild(limit);
+  syncCapacity();
 
   return {
     ensureField,
     removeEmptyField,
     lockFixedField,
+    validate: () => rows.every(row => row.validate()),
     getFields: () => customFields.normalize(rows.map((row) => ({
       label: row.labelInput.value,
       type: row.typeSelect.value,

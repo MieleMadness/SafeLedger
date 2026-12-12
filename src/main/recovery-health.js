@@ -1,5 +1,7 @@
 'use strict';
 
+const { hasCurrentVerification } = require('./backup-health');
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_VERIFICATION_DAYS = 365;
 const DEFAULT_DRILL_DAYS = 365;
@@ -19,10 +21,15 @@ function normalizeDays(value, fallback) {
   return Number.isFinite(parsed) && parsed > 0 && parsed <= 3650 ? parsed : fallback;
 }
 
+function verificationLimit(value) {
+  return normalizeDays(value, DEFAULT_VERIFICATION_DAYS);
+}
+
 function daysSince(value, now = Date.now()) {
   const date = parseDate(value);
   if (!date) return null;
-  return Math.max(0, Math.floor((Number(now) - date.getTime()) / DAY_MS));
+  const elapsed = Number(now) - date.getTime();
+  return Number.isFinite(elapsed) && elapsed >= 0 ? Math.floor(elapsed / DAY_MS) : null;
 }
 
 function hasRecoveryMethod(group = {}) {
@@ -78,11 +85,10 @@ function backupCheck(backupHealth) {
     ''
   );
   const verified = backupHealth.verified || null;
-  const hasCreatedAt = Boolean(parseDate(backupHealth.verifiedBackupCreatedAt));
-  if (verified && verified.state === 'current' && hasCreatedAt) {
+  if (hasCurrentVerification(backupHealth)) {
     return check('verified-backup', 'Verified encrypted backup', 'pass', points, points, '');
   }
-  if (verified && verified.state === 'due') {
+  if (verified && verified.state === 'due' && backupHealth.backup?.state !== 'due') {
     return check('verified-backup', 'Verified encrypted backup', 'review', 4, points, 'Verify a current encrypted backup.');
   }
   return check('verified-backup', 'Verified encrypted backup', 'incomplete', 0, points, 'Create and verify an encrypted backup stored separately from the working copy.');
@@ -90,7 +96,7 @@ function backupCheck(backupHealth) {
 
 function evaluateWallet(group = {}, context = {}) {
   const now = Number(context.now == null ? Date.now() : context.now);
-  const verificationDays = normalizeDays(context.verificationDays, DEFAULT_VERIFICATION_DAYS);
+  const verificationDays = verificationLimit(context.verificationDays);
   const drillDays = normalizeDays(context.drillDays, DEFAULT_DRILL_DAYS);
   const checks = [];
 
@@ -163,6 +169,7 @@ module.exports = {
   DAY_MS,
   DEFAULT_VERIFICATION_DAYS,
   DEFAULT_DRILL_DAYS,
+  verificationLimit,
   daysSince,
   hasRecoveryMethod,
   hasRecoveryLocation,

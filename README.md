@@ -13,6 +13,7 @@ Vault Items can represent cryptocurrency wallets, exchange accounts, Web3 accoun
 - **`master` package version checked on 12 October 2026: 2.6.10.** This describes the source branch; it does not claim that a separately signed GitHub Release has been published.
 - **Current stacked development functionality: through 2.6.119.** This work is kept in unmerged development PRs until explicitly approved. It includes significant security, recovery, and reliability changes not present in the older `master` line.
 - **2.6.120: documentation refresh.** The manual and bundled PDF source have been updated; this docs-only revision does not imply a new encryption format or changed runtime functionality.
+- **2.6.121: integrated test candidate.** Combines the 2.6.120 guide with the latest search/accessibility and delayed-view fixes from PR #162. Windows test packaging uses this combined development branch; this is not a stable release. See `RELEASE-2.6.121.md`.
 - **Check your actual application version** before following instructions for a newer development feature. A newer manual cannot add features to an older executable.
 
 ### Quick start
@@ -371,7 +372,7 @@ For the **current step-by-step manual**, use [docs/USER_GUIDE.md](docs/USER_GUID
 
 SafeLedger 2.6.6 uses `@web3icons/core` **4.0.55** as its pinned local Web3 icon source. `npm start`, tests, and distribution builds generate a SafeLedger-owned local manifest before the renderer is bundled. The preparation step requires at least **1,000 token icons**, at least **100 network icons**, at least **30 wallet icons**, and at least **20 exchange icons** before a build is accepted.
 
-All prepared artwork is stored as local data URLs for runtime use. Known website/service artwork is also generated locally. Icon lookup does not require a network connection.
+The development build loads individual SVGs on demand through a local manifest. Keep the generator, dependency lock and [attribution](THIRD-PARTY-NOTICES.md) in Git. The generated `src/main/assets/token-icons/` folder is ignored by Git and included in desktop packages. In a clean checkout, run `npm ci` followed by `npm run prepare:icons` to reproduce it. The generator replaces its output folder, so keep archived originals outside that folder. Icon lookup works offline.
 
 ### Standard starter wallets
 

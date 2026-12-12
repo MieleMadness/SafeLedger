@@ -98,9 +98,9 @@ async function show(params = {}) {
     if (button) button.disabled = true;
     try {
       const binder = await fetchPackage(params.profile, options);
-      await recoveryBinderUi.printBinder(binder, { printButtonText: 'Print Emergency Package' });
+      await recoveryBinderUi.printBinder(binder, button);
     } catch (err) {
-      alert(err && err.message ? err.message : 'Unable to prepare Emergency Package.');
+      if (!button || button.isConnected) alert(err && err.message ? err.message : 'Unable to prepare Emergency Package.');
     } finally {
       if (button) button.disabled = false;
     }

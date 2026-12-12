@@ -61,6 +61,10 @@ jobs:
         shell: pwsh
         run: npm run dist:win
 
+      - name: Verify encrypted recovery using the packaged Windows app
+        shell: pwsh
+        run: node scripts/recovery-confidence-tests.js --packaged-win
+
       - name: Stage clean download and verification files
         id: stage
         shell: pwsh
@@ -78,6 +82,15 @@ jobs:
           if (-not $sbom) { throw 'SBOM was not generated.' }
           "artifact=$staged" >> $env:GITHUB_OUTPUT
           "sbom=$($sbom.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Launch the staged Windows portable download
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = "${{ steps.stage.outputs.artifact }}"
+          $signature = Get-AuthenticodeSignature -LiteralPath $exe
+          Write-Output "Windows Authenticode status = $($signature.Status)"
+          node scripts/windows-portable.js check $exe
 
       - name: Attest Windows build provenance
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

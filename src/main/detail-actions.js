@@ -23,14 +23,6 @@ function setDetailMode(mode = '') {
   if (mode === 'view') detail.classList.add('wallet-coin-detail', 'wallet-coin-view');
 }
 
-function modeForActions(actions) {
-  const titles = (Array.isArray(actions) ? actions : [])
-    .map((action) => String(action && action.title || '').trim().toLowerCase());
-  if (titles.some((title) => ['save coin', 'save wallet', 'save profile', 'save asset', 'save vault item'].includes(title))) return 'edit';
-  if (titles.some((title) => ['edit coin', 'edit wallet', 'edit profile', 'edit asset', 'edit vault item'].includes(title))) return 'view';
-  return '';
-}
-
 function clear() {
   clearDockOnly();
   setDetailMode('');
@@ -51,11 +43,11 @@ function makeIconButton(action) {
   return button;
 }
 
-function set(actions) {
+function set(actions, mode = '') {
+  setDetailMode(mode);
   const dock = getDock();
   if (!dock) return;
   clearDockOnly();
-  setDetailMode(modeForActions(actions));
   (Array.isArray(actions) ? actions : []).forEach((action) => {
     if (action && action.icon && action.title) dock.appendChild(makeIconButton(action));
   });
@@ -64,4 +56,4 @@ function set(actions) {
 exports.set = set;
 exports.clear = clear;
 exports.setDetailMode = setDetailMode;
-exports._test = { DETAIL_MODE_CLASSES, makeIconButton, modeForActions };
+exports._test = { DETAIL_MODE_CLASSES, makeIconButton };

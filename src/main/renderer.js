@@ -25,8 +25,6 @@ const lockoutUi = require('./lockout-ui-enhancements');
 const topActionLockUi = require('./top-action-lock-ui');
 
 const state = rendererState.state;
-let pendingGlobalTarget = null;
-let revealWorkspaceAfterRead = false;
 
 function applySettings(nextSettings) {
   rendererState.setSettings(nextSettings);
@@ -45,7 +43,8 @@ function requireUnlocked(action) {
 }
 
 function profileParams(extra = {}) {
-  return Object.assign({ vaultList: state.vaultList, saving: state.saving, onResult: handleResult }, extra);
+  return Object.assign({ vaultList: state.vaultList, saving: state.saving, onResult: handleResult,
+    onSelect: index => readProfileAt(index, { source: 'list' }) }, extra);
 }
 
 function workspaceParams(extra = {}) {
@@ -106,10 +105,7 @@ function clearUtilitySelections() {
     state.vaultList.vaultSelected = null;
     profile.listProfiles(profileParams());
   }
-  if (state.vaultData) {
-    state.vaultData.groupSelected = null;
-    state.vaultData.recordSelected = null;
-  }
+  rendererState.setVaultData(null);
   const groupArea = document.getElementById('groupArea');
   const recordArea = document.getElementById('recordArea');
   if (groupArea) groupArea.innerHTML = '';
@@ -124,7 +120,7 @@ function cancelAddProfile() {
 function navigateGlobalResult(target = {}) {
   if (!state.sessionUnlocked || !state.vaultList || !Array.isArray(state.vaultList.vaults)) return;
   let profileIndex = Number(target.profileIndex);
-  if (!Number.isInteger(profileIndex) || profileIndex < 0 || profileIndex >= state.vaultList.vaults.length) {
+  if (target.profileFile || !Number.isInteger(profileIndex) || profileIndex < 0 || profileIndex >= state.vaultList.vaults.length) {
     profileIndex = state.vaultList.vaults.findIndex((item) => String(item && item.file || '') === String(target.profileFile || ''));
   }
   if (profileIndex < 0) {
@@ -134,14 +130,45 @@ function navigateGlobalResult(target = {}) {
     return status.showStatus({ status: 'ERROR', statusMsg: unavailable });
   }
 
-  const selectedProfileItem = state.vaultList.vaults[profileIndex];
-  pendingGlobalTarget = target;
-  state.vaultList.vaultSelected = profileIndex;
-  profile.listProfiles(profileParams());
-  profile.showProfileDetail(profileParams({ profile: selectedProfileItem }));
-  state.saving.state = true;
-  status.loadStatus();
-  services.deliver(services.readProfile(selectedProfileItem.file), handleResult, 'Unable to load Profile.');
+  return readProfileAt(profileIndex, target);
+}
+
+function readProfileAt(index, target = null) {
+  if (state.saving.state) return alert('Please wait for processing to complete');
+  const list = state.vaultList;
+  const requested = list?.vaults[index];
+  if (!state.sessionUnlocked || !requested) return;
+  const fromList = target?.source === 'list';
+  for (const id of fromList ? ['groupSearch', 'recordSearch'] : ['profileSearch', 'groupSearch', 'recordSearch']) {
+    const input = document.getElementById(id);
+    if (input) input.value = '';
+    const clear = document.getElementById(id + 'Clear');
+    if (clear) clear.style.visibility = 'hidden';
+  }
+  clearUtilitySelections();
+  detailActions.clear();
+  const area = document.getElementById('detailArea');
+  const loading = document.createElement('p');
+  loading.setAttribute('role', 'status');
+  loading.textContent = 'Loading Profile…';
+  area.replaceChildren(loading);
+
+  // Only this request owns its destination. A newer view detaches the marker.
+  return services.deliver(services.readProfile(requested.file), result => {
+    if (!state.sessionUnlocked || state.vaultList !== list || !loading.isConnected) return;
+    if (result.type !== 'vault-read' || !result.vaultData || result.status === 'ERROR') {
+      showAfterLogin();
+      handleResult(result);
+      return;
+    }
+    list.vaultSelected = index;
+    profile.listProfiles(profileParams());
+    profile.showProfileDetail(profileParams({ profile: requested }));
+    handleResult(result, target);
+    if (fromList && document.activeElement === document.body) {
+      document.querySelector('#vaultArea a[aria-current]')?.focus();
+    }
+  }, 'Unable to load Profile.');
 }
 
 function refreshSearch(key) {
@@ -161,7 +188,10 @@ function setupSearchClear(inputId, buttonId, key) {
   const button = document.getElementById(buttonId);
   if (!input || !button) return;
   const sync = () => { button.style.visibility = input.value ? 'visible' : 'hidden'; };
-  input.addEventListener('input', sync);
+  input.addEventListener('input', () => {
+    sync();
+    refreshSearch(key);
+  });
   button.addEventListener('click', () => {
     input.value = '';
     sync();
@@ -171,7 +201,27 @@ function setupSearchClear(inputId, buttonId, key) {
   sync();
 }
 
-function handleResult(params = {}) {
+function deletionFocus(params) {
+  if (params.status !== 'DELETED') return null;
+  const column = {
+    'vault-delete': ['vaultArea', 'profileSearch'],
+    'group-delete': ['groupArea', 'groupSearch'],
+    record: ['recordArea', 'recordSearch']
+  }[params.type];
+  if (!column) return null;
+  const [area, search] = column;
+  const rows = () => Array.from(document.querySelectorAll('#' + area + ' a[href]'));
+  // Use the visible order, including pinned rows and any active filter.
+  const index = Math.max(0, rows().findIndex(row => row.hasAttribute('aria-current')));
+  return () => {
+    if (document.activeElement !== document.body) return;
+    const remaining = rows();
+    (remaining[Math.min(index, remaining.length - 1)] || document.getElementById(search))?.focus();
+  };
+}
+
+function handleResult(params = {}, target = null) {
+  const restoreFocus = deletionFocus(params);
   state.saving.state = false;
   if (params.status) status.showStatus({ status: params.status, statusMsg: params.statusMsg });
   if (params.sessionUnlocked === true) {
@@ -181,8 +231,6 @@ function handleResult(params = {}) {
   if (params.type === 'session-locked') {
     rendererState.setUnlocked(false);
     securityEnhancements.setSessionUnlocked(false);
-    revealWorkspaceAfterRead = false;
-    pendingGlobalTarget = null;
     globalSearchUi.close();
     columnCollapseUi.collapseForLogin();
   }
@@ -217,17 +265,13 @@ function handleResult(params = {}) {
       rendererState.setUnlocked(true);
       securityEnhancements.setSessionUnlocked(true);
       const firstIndex = firstDisplayProfileIndex(state.vaultList);
-      state.vaultList.vaultSelected = firstIndex;
-      profile.listProfiles(profileParams());
+      const list = state.vaultList;
       if (firstIndex != null) {
-        const firstProfile = state.vaultList.vaults[firstIndex];
-        profile.showProfileDetail(profileParams({ profile: firstProfile }));
-        revealWorkspaceAfterRead = true;
-        state.saving.state = true;
-        status.loadStatus();
-        services.deliver(services.readProfile(firstProfile.file), handleResult, 'Unable to load Profile.');
+        return readProfileAt(firstIndex).finally(() => {
+          if (state.sessionUnlocked && state.vaultList === list) columnCollapseUi.revealAfterLogin();
+        });
       } else {
-        revealWorkspaceAfterRead = false;
+        clearUtilitySelections();
         showAfterLogin();
         columnCollapseUi.revealAfterLogin();
       }
@@ -255,9 +299,12 @@ function handleResult(params = {}) {
     }
     group.listGroups(workspaceParams());
 
-    if (params.type === 'vault-read' && pendingGlobalTarget) {
-      const target = pendingGlobalTarget;
-      pendingGlobalTarget = null;
+    if (params.status === 'DELETED') {
+      if (params.type === 'group-delete') showSelectedProfileDetail();
+      else if (params.type === 'record') showSelectedVaultItemDetail();
+    }
+
+    if (params.type === 'vault-read' && target) {
       if (target.type === 'wallet' || target.type === 'asset') {
         const groupIndex = Number(target.walletIndex);
         if (Number.isInteger(groupIndex) && state.vaultData.groups && state.vaultData.groups[groupIndex]) {
@@ -297,10 +344,7 @@ function handleResult(params = {}) {
     }
   }
 
-  if (params.type === 'vault-read' && revealWorkspaceAfterRead) {
-    revealWorkspaceAfterRead = false;
-    columnCollapseUi.revealAfterLogin();
-  }
+  restoreFocus?.();
 }
 
 function handleInitSystem(params = {}) {
@@ -348,8 +392,6 @@ const showAfterLogin = () => {
 const showLogin = () => {
   rendererState.setUnlocked(false);
   securityEnhancements.setSessionUnlocked(false);
-  revealWorkspaceAfterRead = false;
-  pendingGlobalTarget = null;
   globalSearchUi.close();
   columnCollapseUi.collapseForLogin();
   detailActions.clear();
@@ -419,8 +461,6 @@ function handleSaveSettings(params = {}) {
 const showLockScreen = () => {
   rendererState.setUnlocked(false);
   securityEnhancements.setSessionUnlocked(false);
-  revealWorkspaceAfterRead = false;
-  pendingGlobalTarget = null;
   globalSearchUi.close();
   columnCollapseUi.collapseForLogin();
   detailActions.clear();
@@ -453,8 +493,6 @@ function handleLockoutDestroy(params = {}) {
   state.saving.state = false;
   rendererState.clearWorkspace();
   securityEnhancements.setSessionUnlocked(false);
-  revealWorkspaceAfterRead = false;
-  pendingGlobalTarget = null;
   globalSearchUi.close();
   if (params.status) status.showStatus({ status: params.status, statusMsg: params.statusMsg });
   if (params.settings) applySettings(params.settings);
@@ -496,9 +534,6 @@ window.addEventListener('DOMContentLoaded', () => {
   const addVault = document.getElementById('addVault');
   const addGroup = document.getElementById('addGroup');
   const addRecord = document.getElementById('addRecord');
-  const profileSearch = document.getElementById('profileSearch');
-  const groupSearch = document.getElementById('groupSearch');
-  const recordSearch = document.getElementById('recordSearch');
   const dashboardButton = document.getElementById('dashboardButton');
   const settingsButton = document.getElementById('settingsButton');
 
@@ -534,9 +569,6 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  profileSearch.addEventListener('keyup', (event) => { event.preventDefault(); refreshSearch('profile'); });
-  groupSearch.addEventListener('keyup', (event) => { event.preventDefault(); refreshSearch('vault'); });
-  recordSearch.addEventListener('keyup', (event) => { event.preventDefault(); refreshSearch('asset'); });
   setupSearchClear('profileSearch', 'profileSearchClear', 'profile');
   setupSearchClear('groupSearch', 'groupSearchClear', 'vault');
   setupSearchClear('recordSearch', 'recordSearchClear', 'asset');

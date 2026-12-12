@@ -2,6 +2,16 @@
 
 // Test-only Electron renderer geometry inspection. This is called by the
 // GUI smoke harness; it must never change the user's actual workspace state.
+async function waitForRenderer(webContents, timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  const ready = "document.documentElement.dataset.safeLedgerRendererReady === 'true'";
+  while (!await webContents.executeJavaScript(ready)) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error(`Renderer did not report ready within ${timeoutMs} ms after loading`);
+    await new Promise(resolve => setTimeout(resolve, Math.min(50, remaining)));
+  }
+}
+
 async function verifyProfileIconGeometry(webContents) {
         const layout = await webContents.executeJavaScript(`(() => {
           const html = document.documentElement;
@@ -69,4 +79,4 @@ async function verifyProfileIconGeometry(webContents) {
   return layout;
 }
 
-module.exports = { verifyProfileIconGeometry };
+module.exports = { waitForRenderer, verifyProfileIconGeometry };

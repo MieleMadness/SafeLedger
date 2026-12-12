@@ -47,12 +47,23 @@ logo, or trademark beyond applicable rights. Third-party brands remain the
 property of their respective owners, and inclusion indicates identification
 only, not endorsement or an official affiliation.
 
-### MIT license for vscode-icons Outlook artwork
+## Generated Web3Icons artwork
+
+SafeLedger packages SVGs from `@web3icons/core` 4.0.55 in
+`src/main/assets/token-icons/`. The build generates the lookup manifest
+and selects the local artwork from the locked dependency. The package
+declares the MIT license. Brand names and marks identify their respective
+projects. Inclusion does not imply endorsement.
+
+[Web3Icons license at the package revision](https://github.com/0xa3k5/web3icons/blob/64e21e68cc6eaa36ff9d0a135ca2c809a759ccd6/LICENCE)
+
+## MIT license for Web3Icons and vscode-icons Outlook artwork
 
 ```text
 The MIT License (MIT)
 
 Copyright (c) 2016 Roberto Huertas
+Copyright (c) 2024 0xa3k5
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

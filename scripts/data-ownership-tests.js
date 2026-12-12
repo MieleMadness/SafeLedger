@@ -387,6 +387,33 @@ async function testSettingsOwnership(root) {
   );
 }
 
+async function testBalanceDates(root, key) {
+  const {vaultDir, profile} = await makeVaultFixture(path.join(root, 'balances'), key);
+  let group = profile.groups[0];
+  let originalRecord;
+  async function write(patch) {
+    const data = await dataWrite.mutateRecord({ vault: robustVault, vaultDir, key, request: {
+      file: profile.file, groupIndex: 0, originalGroup: group, originalRecord,
+      action: originalRecord ? 'modify' : 'create',
+      record: { ...patch, balanceUpdated: 'ignored renderer value' }
+    } });
+    group = data.groups[0];
+    originalRecord = group.records[data.recordSelected];
+    return originalRecord.balanceUpdated;
+  }
+  assert.strictEqual(await write({ name: 'Sample', symbol: 'EX', manualBalance: '   ' }), undefined);
+  const stamp = await write({ manualBalance: '0' });
+  assert(Number.isFinite(Date.parse(stamp)));
+  assert.strictEqual(stamp, originalRecord.modified);
+  assert.strictEqual(await write({ notes: 'Edit without a balance' }), stamp);
+  assert.strictEqual(await write({ manualBalance: '0', tags: 'unchanged' }), stamp);
+  assert.strictEqual(await write({ manualBalance: '' }), undefined);
+  assert(Number.isFinite(Date.parse(await write({ manualBalance: '1' }))));
+  assert.strictEqual(await write({ manualBalance: '  ' }), undefined);
+  const saved = await robustVault.readVault(path.join(vaultDir, profile.file), key);
+  assert(!Object.hasOwn(saved.groups[0].records.find(record => record.name === 'Sample'), 'balanceUpdated'));
+}
+
 (async () => {
   const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'safeledger-data-ownership-'));
   const key = crypto.randomBytes(32);
@@ -394,6 +421,7 @@ async function testSettingsOwnership(root) {
     await testProfileOwnership(root, key);
     await testGroupOwnership(root, key);
     await testRecordOwnership(root, key);
+    await testBalanceDates(root, key);
     await testSharedStarterTimestampRecordOwnership(root, key);
     await testStaleIdentityProtection(root, key);
     await testSharedStarterWalletIdentity(root, key);

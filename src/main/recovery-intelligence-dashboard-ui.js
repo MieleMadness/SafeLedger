@@ -87,7 +87,7 @@ function renderIntelligence(area, intelligence) {
     clean.className = 'dashboard-empty';
     clean.textContent = addresses.invalid || mnemonic.invalid
       ? 'Review the validation counts above.'
-      : 'No supported validation errors or duplicate recovery-data groups were detected.';
+      : intelligence?.inventoryNotice || 'No supported validation errors or duplicate recovery-data groups were detected.';
     section.appendChild(clean);
   } else {
     section.appendChild(issues);

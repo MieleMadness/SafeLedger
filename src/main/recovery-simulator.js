@@ -1,5 +1,7 @@
 'use strict';
 
+const { hasCurrentVerification } = require('./backup-health');
+
 const SCENARIOS = Object.freeze([
   Object.freeze({ id: 'device-lost', title: 'I lose a hardware wallet or device', icon: 'fa-mobile', description: 'Checks whether documented recovery material, location, and instructions are sufficient to replace a lost device.' }),
   Object.freeze({ id: 'safeledger-device-lost', title: 'My SafeLedgerData device fails', icon: 'fa-database', description: 'Checks whether a separately verified encrypted backup exists.' }),
@@ -49,10 +51,9 @@ function simulate(id, facts = {}, backupHealth = null) {
 
   if (id === 'safeledger-device-lost') {
     const backup = backupHealth && backupHealth.backup;
-    const verified = backupHealth && backupHealth.verified;
     const backupCurrent = backup && backup.state === 'current';
     const backupExists = backup && backup.state && backup.state !== 'never';
-    const verifiedCurrent = verified && verified.state === 'current';
+    const verifiedCurrent = hasCurrentVerification(backupHealth);
     const score = verifiedCurrent ? 100 : backupCurrent ? 65 : backupExists ? 35 : 0;
     const nextActions = verifiedCurrent
       ? []

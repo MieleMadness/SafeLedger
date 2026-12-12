@@ -17,12 +17,8 @@ function normalize(value) {
 }
 
 function vaultItemKind(group) {
-  const explicit = normalize(group && group.category);
-  if (explicit.includes('exchange')) return 'exchange';
-  if (explicit.includes('website') || explicit.includes('service')) return 'service';
-  if (explicit.includes('hardware')) return 'hardware';
-  if (explicit.includes('software')) return 'software';
-  if (explicit.includes('wallet')) return 'other';
+  const explicit = commandCenter.vaultItemKind(group);
+  if (explicit) return explicit;
 
   const name = normalize(group && group.name);
   const catalog = (walletCatalog.catalog || []).find((item) => normalize(item && item.name) === name);
@@ -61,6 +57,7 @@ function safeNavigationTarget(item) {
 }
 
 function summarize(profileEntries = [], options = {}) {
+  const now = options.now == null ? Date.now() : options.now;
   const counts = {
     profiles: profileEntries.length,
     vaultItems: 0,
@@ -85,6 +82,7 @@ function summarize(profileEntries = [], options = {}) {
   };
   const stale = {
     thresholdDays: STALE_VERIFICATION_DAYS,
+    readinessDays: recoveryHealth.verificationLimit(options.verificationDays),
     count: 0,
     neverVerified: 0
   };
@@ -98,7 +96,10 @@ function summarize(profileEntries = [], options = {}) {
   for (const [profileIndex, entry] of profileEntries.entries()) {
     const profileName = safeName(entry.profileName, 'Profile');
     const profileFile = String(entry && entry.profileFile || '');
-    if (entry.readError) profileReadErrors++;
+    if (entry.readError) {
+      profileReadErrors++;
+      continue;
+    }
     const groups = entry && entry.vaultData && Array.isArray(entry.vaultData.groups) ? entry.vaultData.groups : [];
     counts.vaultItems += groups.length;
 
@@ -118,24 +119,22 @@ function summarize(profileEntries = [], options = {}) {
       const hasMethod = recoveryHealth.hasRecoveryMethod(group);
       const hasLocation = recoveryHealth.hasRecoveryLocation(group);
       const hasRecoveryInstructions = recoveryHealth.hasInstructions(group);
-      const hasRecoveryDrill = Boolean(group && group.lastRecoveryDrill);
+      const hasRecoveryDrill = recoveryHealth.daysSince(group && group.lastRecoveryDrill, now) !== null;
+      const verificationAge = recoveryHealth.daysSince(group && group.lastVerified, now);
       recoveryCoverage.total++;
       if (hasMethod) recoveryCoverage.method++;
       if (hasLocation) recoveryCoverage.location++;
       if (hasRecoveryInstructions) recoveryCoverage.instructions++;
-      if (group && group.lastVerified) recoveryCoverage.verified++;
+      if (verificationAge !== null) recoveryCoverage.verified++;
       if (hasRecoveryDrill) recoveryCoverage.drills++;
 
-      const verificationAge = recoveryHealth.daysSince(group && group.lastVerified, options.now == null ? Date.now() : options.now);
       const needsVerificationReview = verificationAge === null || verificationAge > STALE_VERIFICATION_DAYS;
-      if (verificationAge === null) {
-        stale.count++;
-        stale.neverVerified++;
-      } else if (verificationAge > STALE_VERIFICATION_DAYS) stale.count++;
+      if (needsVerificationReview) stale.count++;
+      if (!group || !group.lastVerified) stale.neverVerified++;
 
       const health = recoveryHealth.evaluateWallet(group || {}, {
-        now: options.now,
-        verificationDays: options.verificationDays,
+        now,
+        verificationDays: stale.readinessDays,
         drillDays: options.drillDays,
         backupHealth: options.backupHealth
       });
@@ -158,7 +157,7 @@ function summarize(profileEntries = [], options = {}) {
         actions: health.actions.map((entry) => ({ id: entry.id, action: entry.action }))
       };
       if (health.status !== 'Ready') needsAttention.push(item);
-      if (item.lastVerified) recentlyVerified.push(item);
+      if (verificationAge !== null) recentlyVerified.push(item);
 
       if (!verificationMaintenanceTarget && needsVerificationReview) verificationMaintenanceTarget = safeNavigationTarget(item);
       if (!coverageMaintenanceTarget && (!hasMethod || !hasLocation || !hasRecoveryInstructions || !hasRecoveryDrill)) {

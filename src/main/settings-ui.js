@@ -119,6 +119,7 @@ function formatBytes(value) {
 }
 
 function formatAge(entry) {
+  if (entry?.reason) return entry.reason;
   if (!entry || entry.state === 'never') return 'Never';
   const age = Number(entry.ageDays || 0);
   const suffix = entry.state === 'due' ? ' — due' : '';
@@ -130,7 +131,7 @@ async function populateDeviceSecurityStatus(section, params) {
   const writableValue = addStatusLine(section, 'SafeLedgerData');
   const freeValue = addStatusLine(section, 'Free space');
   const backupValue = addStatusLine(section, 'Last backup');
-  const verifiedValue = addStatusLine(section, 'Last verified backup');
+  const verifiedValue = addStatusLine(section, 'Backup verification');
 
   try {
     const [storage, backupResult] = await Promise.all([
@@ -224,13 +225,11 @@ function renderBackupSection(area) {
   backup.type = 'button';
   backup.className = 'btn btn-default';
   backup.innerHTML = '<i class="fa fa-download" aria-hidden="true"></i> Backup';
-  backup.addEventListener('click', () => securityEnhancements.exportEncryptedBackup());
   actions.appendChild(backup);
   const verify = document.createElement('button');
   verify.type = 'button';
   verify.className = 'btn btn-default';
   verify.innerHTML = '<i class="fa fa-check-circle" aria-hidden="true"></i> Verify Backup';
-  verify.addEventListener('click', () => securityEnhancements.verifyEncryptedBackup());
   actions.appendChild(verify);
   const restore = document.createElement('button');
   restore.type = 'button';
@@ -240,14 +239,22 @@ function renderBackupSection(area) {
   actions.appendChild(restore);
   section.appendChild(actions);
   area.appendChild(section);
+  return { backup, verify };
 }
 
 function renderDeviceSection(area, params) {
   const section = makeSection('Device & Storage Security');
   addNote(section, 'SafeLedger automatically locks on supported operating-system security events and if the active SafeLedgerData storage disappears or changes. Device identifiers and backup paths are not stored here.');
-  populateDeviceSecurityStatus(section, params);
+  const status = document.createElement('div');
+  section.appendChild(status);
+  const refresh = () => {
+    status.replaceChildren();
+    return populateDeviceSecurityStatus(status, params);
+  };
+  refresh();
   addBackupReminderControl(section, params);
   area.appendChild(section);
+  return refresh;
 }
 
 function renderLegacyImportSection(area) {
@@ -466,8 +473,14 @@ function showSettings(params) {
   renderAppearanceSection(area, params);
   renderAssetDisplaySection(area, params);
   renderPrivacySection(area, params);
-  renderBackupSection(area);
-  renderDeviceSection(area, params);
+  const { backup, verify } = renderBackupSection(area);
+  const refreshHealth = renderDeviceSection(area, params);
+  for (const [button, operation] of [[backup, securityEnhancements.exportEncryptedBackup], [verify, securityEnhancements.verifyEncryptedBackup]]) {
+    button.addEventListener('click', async () => {
+      await operation();
+      if (button.isConnected) await refreshHealth();
+    });
+  }
   renderLegacyImportSection(area);
   renderBruteForceSection(area, params);
   renderSelfDestructSection(area, params);

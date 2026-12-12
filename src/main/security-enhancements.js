@@ -172,8 +172,8 @@ async function exportEncryptedBackup() {
     const result = await services.backupAllData();
     if (!result || result.canceled) return;
     if (!result.ok) return alert(result.message || 'Backup failed.');
-    try { await services.recordBackupSuccess(); } catch (_) {}
-    alert(`Complete SafeLedger backup created with ${result.fileCount} file(s).`);
+    const warning = result.metadataSaved === false ? '\nBackup reminder could not be updated.' : '';
+    alert(`Complete SafeLedger backup created with ${result.fileCount} file(s).${warning}`);
   } catch (err) { alert(`Backup failed: ${err.message || err}`); }
 }
 
@@ -186,11 +186,12 @@ async function verifyEncryptedBackup() {
     if (!result || result.canceled) return;
     if (!result.ok) return alert(result.message || 'Backup verification failed.');
     const report = result.report || {};
-    try { await services.recordBackupVerified(report.created || null); } catch (_) {}
+    const warning = result.metadataSaved === false ? '\nVerification reminder could not be updated.' : '';
     const recovery = report.recoveryVerified
       ? '\nRecovery: Independent password unlock confirmed'
       : `\nRecovery: Legacy compatibility check only${report.warning ? `\n${report.warning}` : ''}`;
-    alert(`Backup verified.\n\nProfiles: ${report.profileCount || 0}\nWallets: ${report.walletCount || 0}\nAssets: ${report.assetCount || 0}\nFiles: ${report.fileCount || 0}${report.created ? `\nCreated: ${report.created}` : ''}${recovery}`);
+    const heading = report.recoveryVerified ? 'Backup verified.' : 'Legacy compatibility check completed.';
+    alert(`${heading}\n\nProfiles: ${report.profileCount || 0}\nVault Items: ${report.walletCount || 0}\nAssets: ${report.assetCount || 0}\nFiles: ${report.fileCount || 0}${report.created ? `\nCreated: ${report.created}` : ''}${recovery}${warning}`);
   } catch (err) {
     password = '';
     alert(`Backup verification failed: ${err.message || err}`);

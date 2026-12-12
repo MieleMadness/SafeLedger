@@ -28,6 +28,7 @@ nbdist/
 /SafeLedgerData/
 /release-builds/
 /src/main/renderer.bundle.js
+/src/main/assets/token-icons/
 
 ### MAC
 *.DS_Store

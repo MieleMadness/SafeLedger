@@ -5,6 +5,10 @@ const recoveryBinder = require('../src/main/recovery-binder');
 
 const profile = {
   name: 'Estate',
+  customFields: [
+    { label: 'Desk', type: 'text', value: 'PROFILE-OFFICE' },
+    { label: 'Confidential', type: 'sensitive', value: 'PROFILE-CUSTOM-SECRET' }
+  ],
   created: 'created-date',
   modified: 'modified-date',
   path: 'C:\\secret\\profile-path',
@@ -88,6 +92,9 @@ assert(!JSON.stringify(safeBinder).includes('"qr":true'), 'Safe-default binder s
 const allOptions = Object.fromEntries(Object.keys(recoveryBinder.DEFAULT_OPTIONS).map((key) => [key, true]));
 const fullBinder = recoveryBinder.buildBinder(profile, vaultData, allOptions, new Date('2026-08-28T12:30:00.000Z'));
 const fullText = JSON.stringify(fullBinder);
+assert(safeText.includes('PROFILE-OFFICE'));
+assert(!safeText.includes('PROFILE-CUSTOM-SECRET'));
+assert(fullText.includes('PROFILE-CUSTOM-SECRET'));
 for (const expected of [
   'PROFILE-NOTES-SECRET',
   'WALLET-PASSWORD-SECRET',

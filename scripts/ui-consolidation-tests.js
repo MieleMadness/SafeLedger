@@ -46,7 +46,8 @@ for (const file of retired) {
 
 assert(renderer.includes("dashboardUi.configure({ onOpenWallet: navigateGlobalResult })"),
   'Dashboard navigation must use an explicit renderer callback.');
-assert(renderer.includes('const firstIndex = firstDisplayProfileIndex(state.vaultList);') && renderer.includes('services.readProfile(firstProfile.file)'),
+assert(renderer.includes('const firstIndex = firstDisplayProfileIndex(state.vaultList);') &&
+  renderer.includes('readProfileAt(firstIndex)') && renderer.includes('services.readProfile(requested.file)'),
   'Post-login Profile selection must be state-driven and use the semantic service facade.');
 assert(!renderer.includes('.click()'), 'Renderer state transitions must not depend on synthetic DOM clicks.');
 assert(renderer.includes('record.listRecords(workspaceParams());'),
